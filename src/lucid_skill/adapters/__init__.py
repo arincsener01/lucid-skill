@@ -1,8 +1,8 @@
 # Taken from receipts@a612b85:src/receipts/adapters/__init__.py
 from pathlib import Path
 
-from luseit.adapters import claude_code, codex
-from luseit.models import NormalizedSession
+from lucid_skill.adapters import claude_code, codex
+from lucid_skill.models import NormalizedSession
 
 
 def parse(path: Path) -> NormalizedSession:

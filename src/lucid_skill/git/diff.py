@@ -17,8 +17,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from luseit.git.baseline import Baseline, git, repo_root, take, untracked
-from luseit.models import Message, ToolCall, ToolKind
+from lucid_skill.git.baseline import Baseline, git, repo_root, take, untracked
+from lucid_skill.models import Message, ToolCall, ToolKind
 
 NOT_A_REPO = "not a git repository"
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")

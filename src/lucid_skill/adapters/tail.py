@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from luseit.adapters import claude_code, codex
-from luseit.models import Message, ToolCall
+from lucid_skill.adapters import claude_code, codex
+from lucid_skill.models import Message, ToolCall
 
 
 @dataclass(frozen=True)

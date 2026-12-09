@@ -9,8 +9,8 @@ import re
 import shlex
 from dataclasses import dataclass
 
-from luseit.models import ToolCall, ToolKind
-from luseit.plan.check import Reversibility
+from lucid_skill.models import ToolCall, ToolKind
+from lucid_skill.plan.check import Reversibility
 
 
 @dataclass(frozen=True)

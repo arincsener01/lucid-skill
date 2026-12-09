@@ -7,11 +7,11 @@ import jsonschema
 import pytest
 from facts_golden import CASES, GOLDEN, case_facts, stable
 
-from luseit.cli import facts_schema
-from luseit.facts.extract import FactBuilder, build, to_json
-from luseit.facts.models import FactKind
-from luseit.models import Message, ToolCall, ToolKind
-from luseit.runs.bus import Run, RunState
+from lucid_skill.cli import facts_schema
+from lucid_skill.facts.extract import FactBuilder, build, to_json
+from lucid_skill.facts.models import FactKind
+from lucid_skill.models import Message, ToolCall, ToolKind
+from lucid_skill.runs.bus import Run, RunState
 
 SCHEMA = Path(__file__).parent.parent / "schemas" / "facts.schema.json"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -167,7 +167,7 @@ def test_not_a_repo_note_and_no_files():
 def test_facts_cli():
     from typer.testing import CliRunner
 
-    from luseit.cli import app
+    from lucid_skill.cli import app
 
     log = GOLDEN / "claude_bugfix" / "session.jsonl"
     out = CliRunner().invoke(app, ["facts", "--agent", str(log)])
@@ -182,9 +182,9 @@ def test_facts_cli():
 def test_a_test_run_that_reports_failures_failed_whatever_its_exit_code():
     from datetime import UTC, datetime
 
-    from luseit.facts.extract import FactBuilder
-    from luseit.models import Message, ToolCall, ToolKind
-    from luseit.runs.bus import Run
+    from lucid_skill.facts.extract import FactBuilder
+    from lucid_skill.models import Message, ToolCall, ToolKind
+    from lucid_skill.runs.bus import Run
 
     at = datetime(2026, 11, 12, tzinfo=UTC)
     run = Run(run_id="a#1", agent_id="a", prompt="fix it", started_at=at)

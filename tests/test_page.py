@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
-from luseit.agents.logs import LogRegistry
-from luseit.git.diff import FileChange
-from luseit.hub import Hub, View
-from luseit.narrator.verify import Claim, Verification
-from luseit.render.spec import (
+from lucid_skill.agents.logs import LogRegistry
+from lucid_skill.git.diff import FileChange
+from lucid_skill.hub import Hub, View
+from lucid_skill.narrator.verify import Claim, Verification
+from lucid_skill.render.spec import (
     Block,
     Edge,
     Flag,
@@ -22,8 +22,8 @@ from luseit.render.spec import (
     RenderSpec,
     Sentence,
 )
-from luseit.web.page import _illustration, _opener, _target
-from luseit.web.server import Engine
+from lucid_skill.web.page import _illustration, _opener, _target
+from lucid_skill.web.server import Engine
 
 GOLDEN = Path(__file__).parent / "golden"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if (p / "session.jsonl").exists())
@@ -183,7 +183,7 @@ def test_only_the_facts_a_view_rests_on_are_sent(full):
 def test_a_live_runs_duration_changes_once_a_minute():
     from datetime import UTC, datetime, timedelta
 
-    from luseit.web.page import duration
+    from lucid_skill.web.page import duration
 
     start = datetime(2026, 1, 1, tzinfo=UTC)
     assert duration(start, start + timedelta(seconds=59)) == "under a minute"

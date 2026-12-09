@@ -1,7 +1,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
 try:
-    __version__ = version("luseit")
+    __version__ = version("lucid-skill")
 except PackageNotFoundError:  # run from a source tree that was never installed
     __version__ = "0.0.0"
 
@@ -9,7 +9,7 @@ except PackageNotFoundError:  # run from a source tree that was never installed
 def commit() -> str | None:
     """The git commit this build came from: written at build time, else read from git."""
     try:
-        from luseit._version import __commit_id__
+        from lucid_skill._version import __commit_id__
 
         if __commit_id__:
             return str(__commit_id__).removeprefix("g")[:12]

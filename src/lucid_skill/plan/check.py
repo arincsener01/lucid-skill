@@ -7,10 +7,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from luseit.models import Message, ToolCall, ToolKind
-from luseit.plan import keywords as kw
-from luseit.plan.extract import Plan, PlanStep, StepStatus
-from luseit.runs.segment import event_time
+from lucid_skill.models import Message, ToolCall, ToolKind
+from lucid_skill.plan import keywords as kw
+from lucid_skill.plan.extract import Plan, PlanStep, StepStatus
+from lucid_skill.runs.segment import event_time
 
 
 class Evidence(StrEnum):

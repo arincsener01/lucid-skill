@@ -6,8 +6,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from luseit.agents.registry import AgentStateChanged
-from luseit.models import Message, ToolCall
+from lucid_skill.models import Message, ToolCall
 
 
 class RunState(StrEnum):
@@ -51,7 +50,7 @@ class TrackingChanged(BaseModel):
     at: datetime
 
 
-BusEvent = RunStarted | RunEvent | RunEnded | AgentStateChanged | TrackingChanged
+BusEvent = RunStarted | RunEvent | RunEnded | TrackingChanged
 
 
 class EventBus:

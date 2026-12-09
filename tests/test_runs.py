@@ -9,13 +9,13 @@ from unittest.mock import Mock
 import pytest
 from typer.testing import CliRunner
 
-from luseit import adapters, cli
-from luseit.adapters.tail import LineTail, SessionTail, TurnEnd
-from luseit.models import Message, ToolCall, ToolKind
-from luseit.runs.bus import EventBus, RunEnded, RunEvent, RunStarted
-from luseit.runs.segment import Segmenter
-from luseit.runs.tracker import Tracker
-from luseit.runs.watch import RunWatcher
+from lucid_skill import adapters, cli
+from lucid_skill.adapters.tail import LineTail, SessionTail, TurnEnd
+from lucid_skill.models import Message, ToolCall, ToolKind
+from lucid_skill.runs.bus import EventBus, RunEnded, RunEvent, RunStarted
+from lucid_skill.runs.segment import Segmenter
+from lucid_skill.runs.tracker import Tracker
+from lucid_skill.runs.watch import RunWatcher
 
 GOLDEN = Path(__file__).parent / "golden"
 

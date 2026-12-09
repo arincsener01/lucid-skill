@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from facts_golden import CASES, GOLDEN, case_facts
 
-from luseit.cli import render_schema
-from luseit.render.fallback import fallback
-from luseit.render.validate import validate
+from lucid_skill.cli import render_schema
+from lucid_skill.render.fallback import fallback
+from lucid_skill.render.validate import validate
 
 HERE = Path(__file__).parent
 SCHEMA = HERE.parent / "schemas" / "render-spec.schema.json"
@@ -311,7 +311,7 @@ def test_schema_file_is_current():
 def test_debug_validate_cli(tmp_path):
     from typer.testing import CliRunner
 
-    from luseit.cli import app
+    from lucid_skill.cli import app
 
     broken = copy.deepcopy(BUGFIX_SPEC)
     broken["impact"][0]["refs"] = []

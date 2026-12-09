@@ -5,11 +5,10 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from luseit.adapters.tail import LineTail, SessionTail, TurnEnd
-from luseit.models import Message, ToolCall
-from luseit.notify.events import events_path
-from luseit.runs.bus import Run, RunEvent, RunStarted
-from luseit.runs.segment import Out, Segmenter, event_time
+from lucid_skill.adapters.tail import LineTail, SessionTail, TurnEnd
+from lucid_skill.models import Message, ToolCall
+from lucid_skill.runs.bus import Run, RunEvent, RunStarted
+from lucid_skill.runs.segment import Out, Segmenter, event_time
 
 
 class RunWatcher:
@@ -23,7 +22,7 @@ class RunWatcher:
     ):
         self.agent_id, self.harness = agent_id, harness
         self.tail = SessionTail(session, harness)
-        self.hooks = LineTail(hooks or events_path(harness, session))
+        self.hooks = LineTail(hooks) if hooks else None  # skill mode: no hook file
         self._seg_args = {} if idle_after_s is None else {"idle_after_s": idle_after_s}
         self.segmenter = Segmenter(agent_id, **self._seg_args)
         self._resets = 0
@@ -34,7 +33,7 @@ class RunWatcher:
         if self.tail.resets != self._resets:  # the log was replaced: start over
             self._resets = self.tail.resets
             self.segmenter = Segmenter(self.agent_id, **self._seg_args)
-        hooks = [h for line in self.hooks.lines() if (h := _hook(line))]
+        hooks = [h for line in self.hooks.lines() if (h := _hook(line))] if self.hooks else []
         out: Out = []
         # Both streams are in write order; interleave them by time without reordering either.
         for item in heapq.merge(items, hooks, key=_time):

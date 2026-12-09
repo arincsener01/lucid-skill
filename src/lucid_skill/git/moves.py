@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 
 from pydantic import BaseModel
 
-from luseit.git.diff import FileChange
+from lucid_skill.git.diff import FileChange
 
 WINDOW = 3
 MIN_WINDOW_CHARS = 20  # "}", "end", "else:" in a row are not moved code

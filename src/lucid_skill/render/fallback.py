@@ -5,8 +5,8 @@ narrator is off, over budget, or returned an invalid narrative.
 
 from pathlib import PurePosixPath
 
-from luseit.i18n import tr
-from luseit.render.spec import Flag, RenderSpec, Sentence, Tree, TreeNode
+from lucid_skill.i18n import tr
+from lucid_skill.render.spec import Flag, RenderSpec, Sentence, Tree, TreeNode
 
 KINDS = ("behavior", "moved", "added", "test")
 MAX_RUNS = 3  # the latest test and build runs shown under HOW WE KNOW

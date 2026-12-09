@@ -8,9 +8,9 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel
 
-from luseit.git.diff import FileChange
-from luseit.git.moves import MovedBlock, find_moves
-from luseit.plan.keywords import TEST_PATH
+from lucid_skill.git.diff import FileChange
+from lucid_skill.git.moves import MovedBlock, find_moves
+from lucid_skill.plan.keywords import TEST_PATH
 
 KINDS = ("behavior", "moved", "added", "test")
 

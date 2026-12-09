@@ -13,9 +13,9 @@ from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
-from luseit import cost
-from luseit.cost import Usage
-from luseit.models import Message, NormalizedSession, ToolCall, ToolKind
+from lucid_skill import cost
+from lucid_skill.cost import Usage
+from lucid_skill.models import Message, NormalizedSession, ToolCall, ToolKind
 
 log = logging.getLogger(__name__)
 

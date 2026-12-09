@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from luseit.git.baseline import take
-from luseit.git.classify import Counts, classify
-from luseit.git.diff import FileChange, Hunk, diff
+from lucid_skill.git.baseline import take
+from lucid_skill.git.classify import Counts, classify
+from lucid_skill.git.diff import FileChange, Hunk, diff
 
 GOLDEN = Path(__file__).parent / "golden"
 FUNC = """def unit_price(book, member=False):
@@ -256,7 +256,7 @@ def test_5000_line_diff_classifies_under_200ms():
 def test_debug_mix_cli(repo):
     from typer.testing import CliRunner
 
-    from luseit.cli import app
+    from lucid_skill.cli import app
 
     r, _ = repo({"shop.py": OTHER + "\n\n" + FUNC, "pricing.py": "TAX = 0.2\n"})
     write(r / "shop.py", OTHER)

@@ -7,9 +7,9 @@ import re
 from test_web import PORT, TOKEN, client, hub, runs, sign_in  # noqa: F401  (fixtures)
 from typer.testing import CliRunner
 
-from luseit.cli import app
-from luseit.git.diff import FileChange, Hunk
-from luseit.web.export import POLICY, page_file
+from lucid_skill.cli import app
+from lucid_skill.git.diff import FileChange, Hunk
+from lucid_skill.web.export import POLICY, page_file
 
 EVIL = '</script><script>alert(1)</script><img src=x onerror="alert(2)">'
 
@@ -73,11 +73,11 @@ def test_the_server_saves_the_page_with_its_diffs(client, hub, monkeypatch):  # 
 
 def test_export_writes_the_file_named_after_the_run(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("luseit.cli._server", lambda: ("http://127.0.0.1:1/", False))
-    monkeypatch.setattr("luseit.web.server.call", lambda m, p: (200, {"run": {"id": "agent-2#7"}}))
+    monkeypatch.setattr("lucid_skill.cli._server", lambda: ("http://127.0.0.1:1/", False))
+    monkeypatch.setattr("lucid_skill.web.server.call", lambda m, p: (200, {"run": {"id": "agent-2#7"}}))
     asked = []
     monkeypatch.setattr(
-        "luseit.web.server.call_raw",
+        "lucid_skill.web.server.call_raw",
         lambda m, p, timeout: asked.append(p) or (200, b"<!doctype html>saved"),
     )
     result = CliRunner().invoke(app, ["export"])
@@ -87,7 +87,7 @@ def test_export_writes_the_file_named_after_the_run(monkeypatch, tmp_path):
 
 
 def test_export_of_no_such_run_says_so(monkeypatch):
-    monkeypatch.setattr("luseit.cli._server", lambda: ("http://127.0.0.1:1/", False))
-    monkeypatch.setattr("luseit.web.server.call", lambda m, p: (404, {}))
+    monkeypatch.setattr("lucid_skill.cli._server", lambda: ("http://127.0.0.1:1/", False))
+    monkeypatch.setattr("lucid_skill.web.server.call", lambda m, p: (404, {}))
     result = CliRunner().invoke(app, ["export", "agent-9#1"])
     assert result.exit_code == 1 and "No run agent-9#1" in result.output

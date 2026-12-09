@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from luseit.adapters import claude_code, codex
-from luseit.git.baseline import REF_PREFIX, take
-from luseit.git.diff import NOT_A_REPO, DiffWatcher, FileChange, attribute, diff, mark_shared
-from luseit.models import ToolCall, ToolKind
+from lucid_skill.adapters import claude_code, codex
+from lucid_skill.git.baseline import REF_PREFIX, take
+from lucid_skill.git.diff import NOT_A_REPO, DiffWatcher, FileChange, attribute, diff, mark_shared
+from lucid_skill.models import ToolCall, ToolKind
 
 GOLDEN = Path(__file__).parent / "golden"
 CHANGED = [
@@ -223,7 +223,7 @@ def test_watcher_edits_diff_only_their_paths(repo, monkeypatch):
         seen.append(paths)
         return real(r, base, paths)
 
-    monkeypatch.setattr("luseit.git.diff.diff", spy)
+    monkeypatch.setattr("lucid_skill.git.diff.diff", spy)
     assert w.refresh(now + timedelta(milliseconds=500)) is False  # once a second at most
     assert w.refresh(now + timedelta(seconds=1)) is True
     assert seen == [["a.py"]] and [c.path for c in w.changes] == ["a.py"]
@@ -238,7 +238,7 @@ def test_debug_diff_cli(repo, tmp_path):
     log.write_bytes(log.read_bytes().replace(b'"/repo', b'"' + repo.as_posix().encode()))
     from typer.testing import CliRunner
 
-    from luseit.cli import app
+    from lucid_skill.cli import app
 
     out = CliRunner().invoke(app, ["debug", "diff", "--agent", str(log)])
     assert out.exit_code == 0, out.output
@@ -264,8 +264,8 @@ def test_edited_repo_is_where_most_edits_of_an_agent_outside_any_repo_went(tmp_p
     import subprocess
     from datetime import UTC, datetime
 
-    from luseit.git.baseline import edited_repo
-    from luseit.models import ToolCall, ToolKind
+    from lucid_skill.git.baseline import edited_repo
+    from lucid_skill.models import ToolCall, ToolKind
 
     repo, home = tmp_path / "repo", tmp_path / "desktop"
     (repo / "src").mkdir(parents=True)

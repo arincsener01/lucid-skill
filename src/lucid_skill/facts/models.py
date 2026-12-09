@@ -7,10 +7,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from luseit.git.classify import Counts
-from luseit.git.moves import MovedBlock
-from luseit.plan.check import StepCheck
-from luseit.plan.extract import Plan
+from lucid_skill.git.classify import Counts
+from lucid_skill.git.moves import MovedBlock
+from lucid_skill.plan.check import StepCheck
+from lucid_skill.plan.extract import Plan
 
 SCHEMA_VERSION = 1
 

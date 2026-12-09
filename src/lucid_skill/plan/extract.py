@@ -18,8 +18,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from luseit.models import Message, ToolCall, ToolKind
-from luseit.plan.keywords import PLAN_HEADER_WORDS, mentions, words
+from lucid_skill.models import Message, ToolCall, ToolKind
+from lucid_skill.plan.keywords import PLAN_HEADER_WORDS, mentions, words
 
 SAME_STEP = 0.6
 HEADER_MAX_WORDS = 6  # "Here is my plan for the fix:" still fits

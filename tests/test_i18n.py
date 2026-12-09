@@ -11,13 +11,13 @@ from test_language import turkish_refactor
 from test_runlist import SPECS
 from test_verify import CLAIMS, facts_with
 
-from luseit import i18n
-from luseit.hub import false_claims
-from luseit.i18n import EN, TR, code, tr
-from luseit.narrator.verify import Claim, Verification, rule_claims
-from luseit.render.fallback import fallback
+from lucid_skill import i18n
+from lucid_skill.hub import false_claims
+from lucid_skill.i18n import EN, TR, code, tr
+from lucid_skill.narrator.verify import Claim, Verification, rule_claims
+from lucid_skill.render.fallback import fallback
 
-SRC = Path(__file__).parent.parent / "src" / "luseit"
+SRC = Path(__file__).parent.parent / "src" / "lucid_skill"
 
 
 # --- the table ---------------------------------------------------------------------------

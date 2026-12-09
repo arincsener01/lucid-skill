@@ -7,7 +7,7 @@ by `opens` (web/page.py), from the files and facts behind it, never from its tit
 
 from collections.abc import Callable
 
-from luseit.render.spec import TreeNode
+from lucid_skill.render.spec import TreeNode
 
 MAX_LABEL = 120  # a verdict's sentence can be long; the page wraps it
 

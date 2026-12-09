@@ -11,12 +11,12 @@ Views are addressed by id: "map", "claims", "where", "impact", "summary", "file:
 
 from datetime import datetime
 
-from luseit.hub import Hub, short_title
-from luseit.i18n import tr
-from luseit.render.fallback import proof_runs, test_runs
-from luseit.render.validate import SENTENCE_END, same_words
-from luseit.runs.bus import Run
-from luseit.web.drawing import drawing
+from lucid_skill.hub import Hub, short_title
+from lucid_skill.i18n import tr
+from lucid_skill.render.fallback import proof_runs, test_runs
+from lucid_skill.render.validate import SENTENCE_END, same_words
+from lucid_skill.runs.bus import Run
+from lucid_skill.web.drawing import drawing
 
 HARNESS = {"claude_code": "Claude Code", "codex": "Codex"}
 NEEDS = ("irreversible", "false_claim", "out_of_scope", "plan_mismatch")  # most urgent first

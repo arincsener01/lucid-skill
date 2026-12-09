@@ -10,8 +10,8 @@ import re
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from luseit.render.fallback import fallback, proof_runs
-from luseit.render.spec import (
+from lucid_skill.render.fallback import fallback, proof_runs
+from lucid_skill.render.spec import (
     Block,
     Flag,
     ImpactLine,

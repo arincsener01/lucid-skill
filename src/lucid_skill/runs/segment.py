@@ -17,9 +17,9 @@ followed live.
 
 from datetime import datetime, timedelta
 
-from luseit.adapters.tail import TurnEnd
-from luseit.models import Message, ToolCall, ToolKind
-from luseit.runs.bus import Run, RunEnded, RunEvent, RunStarted, RunState
+from lucid_skill.adapters.tail import TurnEnd
+from lucid_skill.models import Message, ToolCall, ToolKind
+from lucid_skill.runs.bus import Run, RunEnded, RunEvent, RunStarted, RunState
 
 IDLE_AFTER_S = 60
 WORKING_AFTER_S = 900  # 3503 replies to a result in real logs: 34 took over 60 s, none this long

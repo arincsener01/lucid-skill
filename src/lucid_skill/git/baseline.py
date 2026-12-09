@@ -58,7 +58,7 @@ def edit_repos(cwd: str | None, events, known: dict[str, str | None] | None = No
                newest_first: bool = False):  # fmt: skip
     """The repository of each file the agent edited, in order; files outside any are left
     out. `known` caches folder -> repository: git is slow."""
-    from luseit.models import ToolCall, ToolKind
+    from lucid_skill.models import ToolCall, ToolKind
 
     known = {} if known is None else known
     edits = [e for e in events if isinstance(e, ToolCall) and e.kind is ToolKind.EDIT]

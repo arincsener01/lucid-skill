@@ -11,8 +11,8 @@ import json
 import re
 from datetime import datetime
 
-from luseit.facts.irreversible import irreversible, reversibility
-from luseit.facts.models import (
+from lucid_skill.facts.irreversible import irreversible, reversibility
+from lucid_skill.facts.models import (
     AgentRef,
     Fact,
     FactKind,
@@ -23,14 +23,14 @@ from luseit.facts.models import (
     RefType,
     RunRef,
 )
-from luseit.git.classify import ChangeMix, Counts, classify
-from luseit.git.diff import FileChange, relative
-from luseit.models import Message, ToolCall, ToolKind
-from luseit.plan import keywords as kw
-from luseit.plan.check import check, check_step
-from luseit.plan.extract import Plan, StepStatus, extract
-from luseit.runs.bus import Run, RunState
-from luseit.runs.segment import event_time
+from lucid_skill.git.classify import ChangeMix, Counts, classify
+from lucid_skill.git.diff import FileChange, relative
+from lucid_skill.models import Message, ToolCall, ToolKind
+from lucid_skill.plan import keywords as kw
+from lucid_skill.plan.check import check, check_step
+from lucid_skill.plan.extract import Plan, StepStatus, extract
+from lucid_skill.runs.bus import Run, RunState
+from lucid_skill.runs.segment import event_time
 
 MESSAGE_CHARS = 500
 COUNTS = re.compile(r"(\d+) (passed|failed)")
