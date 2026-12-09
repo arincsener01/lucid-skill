@@ -9,21 +9,75 @@ Views are addressed by id: "map", "claims", "where", "impact", "summary", "file:
 "test:<fact id>", "need:<n>", and "part:<id>" for what a part of the picture opens.
 """
 
+import re
 from datetime import datetime
 
-from lucid_skill.hub import Hub, short_title
+from lucid_skill.facts.irreversible import reversibility
+from lucid_skill.git.diff import FileChange
 from lucid_skill.i18n import tr
+from lucid_skill.models import Message, ToolCall
+from lucid_skill.plan.check import check
+from lucid_skill.plan.extract import extract
 from lucid_skill.render.fallback import proof_runs, test_runs
+from lucid_skill.render.spec import RenderSpec
 from lucid_skill.render.validate import SENTENCE_END, same_words
 from lucid_skill.runs.bus import Run
 from lucid_skill.web.drawing import drawing
 
+TAG = re.compile(r"^</?[\w-]+[^>]*>$")
+OPENED = {  # what the agent opened with gh, as (kind, the command, the URL gh printed)
+    "PR": ("gh pr create", re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)")),
+    "ISSUE": ("gh issue create", re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/issues/(\d+)")),
+}
+TITLE_CHARS = 40
 HARNESS = {"claude_code": "Claude Code", "codex": "Codex"}
 NEEDS = ("irreversible", "false_claim", "out_of_scope", "plan_mismatch")  # most urgent first
 # The notes a run's status needs; "live" needs none.
 STATUS = {"basic": "status.basic", "paused": "status.paused", "finishing": "finishing",
           "waiting": "waiting"}  # fmt: skip
 FILE_STATUS = {"A": "new", "M": "changed", "D": "deleted", "R": "renamed"}
+
+
+def first_line(prompt: str) -> str:
+    """The prompt's first line of words: a wrapper tag such as <pasted_content> is skipped."""
+    lines = (ln.strip() for ln in prompt.splitlines())
+    return next((ln for ln in lines if ln and not TAG.match(ln)), "")
+
+
+def short_title(prompt: str, language: str = "en") -> str:
+    """A run's title: its first line, cut to TITLE_CHARS at a word."""
+    line = " ".join(first_line(prompt).split()) or tr(language, "no_prompt")
+    if len(line) <= TITLE_CHARS:
+        return line
+    cut = line[: TITLE_CHARS - 1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut[TITLE_CHARS // 2 :] else cut) + "…"
+
+
+def links(events: list[Message | ToolCall]) -> list[tuple[str, str, str]]:
+    """The pull requests and issues the agent opened in the run (`gh pr create` and
+    `gh issue create` print their URL): ("PR", "#25", url), in order. Read from the log."""
+    found = [
+        (kind, f"#{m.group(1)}", m.group(0))
+        for e in events
+        if isinstance(e, ToolCall) and e.command
+        for kind, (command, url) in OPENED.items()
+        if command in e.command
+        for m in url.finditer(e.output_tail)
+    ]
+    return list(dict.fromkeys(found))
+
+
+def row(run: Run, language: str, status: str | None) -> dict:
+    """The run as luseit's run list had it (server._row): what the page reads of it."""
+    return {
+        "id": run.run_id,
+        "title": short_title(run.prompt, language),
+        "active": run.ended_at is None,
+        "started_at": run.started_at.isoformat(),
+        "ended_at": run.ended_at.isoformat() if run.ended_at else None,
+        "followed": True,
+        "status": status,
+    }
 
 
 def duration(start: datetime, end: datetime | None) -> str:
@@ -171,14 +225,18 @@ def _target(mark, facts: dict, views: dict, proof: set[str]) -> str | None:
     return next((v for v in found if v in views), None)
 
 
-def build(hub: Hub, name: str, run: Run, row: dict) -> dict:
-    view = hub.view_of(run)
+def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: str,
+          changes: list[FileChange], events: list, language: str, row: dict) -> dict:  # fmt: skip
+    """One run's page from what luseit's Hub gave it, now passed in: the facts, the validated
+    spec (with the facts' own flags), the files changed and the run's events. No independent
+    check of the agent's claims: the claims view comes from unverified_assumption flags."""
+    run_facts = facts
     base = {
-        "agent": name,
-        "harness": HARNESS.get(hub._harness(name), hub._harness(name)),
+        "agent": run.agent_id,
+        "harness": HARNESS.get(harness, harness),
         "run": row,
         "duration": duration(run.started_at, run.ended_at),
-        "headline": short_title(run.prompt, hub.language_of(run)),
+        "headline": short_title(run.prompt, language),
         "summary": "",
         "marks": [],
         "status": None,
@@ -191,17 +249,13 @@ def build(hub: Hub, name: str, run: Run, row: dict) -> dict:
         "lenses": [],
         "views": {},
         "facts": {},
-        "links": [{"kind": k, "ref": r, "url": u} for k, r, u in hub.links(run)],
+        "links": [{"kind": k, "ref": r, "url": u} for k, r, u in links(events)],
     }
-    if view is None:
-        return base
-    spec = view.spec
     first, *rest = SENTENCE_END.split(spec.narrative.text.strip()) if spec else [""]
-    facts = {f["id"]: f for f in view.facts.get("facts", [])}
+    facts = {f["id"]: f for f in run_facts.get("facts", [])}
     flags = spec.flags if spec else []
     views: dict[str, dict] = {}
 
-    changes = hub._changes(run, [])
     for c in changes:
         views[f"file:{c.path}"] = {
             "kind": "diff",
@@ -218,7 +272,7 @@ def build(hub: Hub, name: str, run: Run, row: dict) -> dict:
             "files": _files(changes),
         }
 
-    tests = test_runs(view.facts)
+    tests = test_runs(run_facts)
     views.update({f"test:{t['id']}": _test(t) for t in tests})
 
     files = {c.path for c in changes}
@@ -234,7 +288,7 @@ def build(hub: Hub, name: str, run: Run, row: dict) -> dict:
             "next": [["Where to look", "where"]] if changes else [],
         }
 
-    claims = view.claims.claims if view.claims else []
+    claims = []  # no independent check (luseit's narrator/verify.py): the agent wrote the spec
     unsaid = [f for f in flags if f.kind == "unverified_assumption"]
     tone = {"backed": "ok", "contradicted": "bad", "unbacked": "open", "unverifiable": "open"}
     if claims or unsaid:
@@ -287,24 +341,23 @@ def build(hub: Hub, name: str, run: Run, row: dict) -> dict:
     views["summary"] = {"kind": "brief", "title": "Manager summary",
                         "takeaway": "The run in four lines.", "tiles": tiles}  # fmt: skip
 
-    plan = hub.plan(name, run)
-    if plan and plan.plan.source != "none" and plan.plan.steps:
+    plan = extract(events)
+    if plan.source != "none" and plan.steps:
         steps = []
-        for s, check in zip(plan.plan.steps, plan.checks, strict=True):
-            to = next((f"file:{p}" for p in check.files if p in files), None)
-            missing = check.evidence is not None and check.evidence.value == "missing"
+        for s, step in zip(plan.steps, check(plan, events, reversibility), strict=True):
+            to = next((f"file:{p}" for p in step.files if p in files), None)
+            missing = step.evidence is not None and step.evidence.value == "missing"
             steps.append({
                 "text": s.text, "done": s.status.value == "completed",
                 "note": "the log doesn't show it" if missing else "", "view": to,
             })  # fmt: skip
-        base["plan"] = {"source": plan.plan.source, "steps": steps}
+        base["plan"] = {"source": plan.source, "steps": steps}
 
     # A mark may rest on a run older than the latest ones shown above.
-    marks, proof = spec.marks if spec else [], proof_runs(view.facts)
+    marks, proof = spec.marks if spec else [], proof_runs(run_facts)
     for r in sorted({r for m in marks if m.kind == "underline" for r in m.refs} & proof):
         views.setdefault(f"test:{r}", _test(facts[r]))
 
-    language = view.language
     used = {r for v in views.values() for r in v.get("refs", [])}
     base.update(
         # The narrative's first sentence is the headline; why and the rest read below it.
@@ -315,9 +368,9 @@ def build(hub: Hub, name: str, run: Run, row: dict) -> dict:
             for m in marks
             if (to := _target(m, facts, views, proof))
         ],
-        status=view.status,
-        status_text=tr(language, STATUS[view.status]) if view.status in STATUS else "",
-        checking=view.checking,
+        status=status,
+        status_text=tr(language, STATUS[status]) if status in STATUS else "",
+        checking=False,
         picture="map" if picture else "where" if changes else None,
         lenses=[
             [label, v]

@@ -1,16 +1,16 @@
 """One run as the page draws it (web/page.py): built from facts and the validated spec only."""
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
+from facts_golden import case_run
 from pydantic import TypeAdapter
 
-from lucid_skill.agents.logs import LogRegistry
+from lucid_skill.facts.extract import build as build_facts
 from lucid_skill.git.diff import FileChange
-from lucid_skill.hub import Hub, View
-from lucid_skill.narrator.verify import Claim, Verification
+from lucid_skill.narrate import with_fact_flags
+from lucid_skill.render.fallback import fallback
 from lucid_skill.render.spec import (
     Block,
     Edge,
@@ -22,21 +22,22 @@ from lucid_skill.render.spec import (
     RenderSpec,
     Sentence,
 )
-from lucid_skill.web.page import _illustration, _opener, _target
-from lucid_skill.web.server import Engine
+from lucid_skill.web.page import _illustration, _opener, _target, build, row
 
 GOLDEN = Path(__file__).parent / "golden"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if (p / "session.jsonl").exists())
 
 
-def hub_for(case: str, tmp_path: Path) -> Hub:
-    log = tmp_path / "session.jsonl"
-    shutil.copy(GOLDEN / case / "session.jsonl", log)
-    hub = Hub(LogRegistry([log]))
-    hub.auto = {LogRegistry.name(1)}
-    hub.apply_scan(hub.scan())
-    hub.apply_read(hub.read())
-    return hub
+def case_of(case: str):
+    """A golden case's last run, its events and changes, and its facts as the page gets them."""
+    run, harness, events, changes = case_run(case)
+    facts = build_facts(run, harness, events, root="/repo", changes=changes)
+    return run, harness, events, changes, facts.model_dump(mode="json")
+
+
+def page_of(run, harness, events, facts, spec, status="live", changes=()) -> dict:
+    return build(run, harness, facts, spec, status, list(changes), events, "en",
+                 row(run, "en", status))  # fmt: skip
 
 
 def targets(page: dict) -> set[str]:
@@ -57,20 +58,20 @@ def targets(page: dict) -> set[str]:
 
 
 @pytest.mark.parametrize("case", CASES)
-def test_every_golden_run_is_drawn_small_and_links_only_to_views_it_has(case, tmp_path):
-    page = Engine(hub_for(case, tmp_path)).page("latest")
+def test_every_golden_run_is_drawn_small_and_links_only_to_views_it_has(case):
+    run, harness, events, changes, facts = case_of(case)
+    spec = with_fact_flags(fallback(facts, "en"), facts)  # luseit's "basic" page, no narrator
+    page = page_of(run, harness, events, facts, spec, "basic", changes)
     assert page["headline"] and page["status"]
     assert len(json.dumps(page, ensure_ascii=False).encode()) < 10_000
     assert targets(page) <= set(page["views"])
 
 
 @pytest.fixture
-def full(tmp_path, monkeypatch):
-    """A run with everything the page can show: a picture, claims, flags, a test, a file."""
-    hub = hub_for("claude_checkout_feature", tmp_path)
-    run = hub.runs("log-1")[0]
-    real = hub.view_of(run)
-    facts = real.facts
+def full():
+    """A run with everything the page can show: a picture, an assumption, flags, a test, a file.
+    Claims checked against the log are luseit's verify step, which lucid-skill does not have."""
+    run, harness, events, _, facts = case_of("claude_checkout_feature")
     ids = [f["id"] for f in facts["facts"]]
     test = next(f["id"] for f in facts["facts"] if f["kind"] == "test_run")
     spec = RenderSpec(
@@ -101,15 +102,8 @@ def full(tmp_path, monkeypatch):
             edges=[Edge(source="api", target="orders", refs=[ids[1]])],
         ),
     )
-    claims = Verification(claims=[
-        Claim(text="All tests pass", verdict="backed", refs=[ids[-1]]),
-        Claim(text="Nothing else changed", verdict="contradicted", why="api.py changed", refs=[]),
-    ])  # fmt: skip
-    view = View(spec=spec, status="live", facts=facts, steps=len(ids), claims=claims)
-    monkeypatch.setattr(hub, "view_of", lambda r: view)
     change = FileChange(path="shop/api.py", status="M", added=6, removed=1)
-    monkeypatch.setattr(hub, "_changes", lambda r, extra: [change])
-    return Engine(hub).page(run.run_id), ids
+    return page_of(run, harness, events, facts, spec, changes=[change]), ids
 
 
 def test_the_most_urgent_need_comes_first_and_each_opens_a_decision(full):
@@ -125,11 +119,11 @@ def test_the_most_urgent_need_comes_first_and_each_opens_a_decision(full):
     assert decision["context"]  # the facts it rests on, in words
 
 
-def test_the_agents_report_is_counted_and_an_assumption_is_never_said(full):
+def test_without_a_claim_check_only_the_unsaid_assumption_is_reported(full):
     page, _ = full
-    assert page["report"] == {"hold": 1, "wrong": 1, "open": 0, "unsaid": 1}
+    assert page["report"] == {"hold": 0, "wrong": 0, "open": 0, "unsaid": 1}
     tones = [r["tone"] for r in page["views"]["claims"]["rows"]]
-    assert tones == ["ok", "bad", "unsaid"]
+    assert tones == ["unsaid"]
 
 
 def test_the_picture_opens_the_diff_and_the_facts_of_its_parts(full):
@@ -205,7 +199,8 @@ def test_the_narratives_first_sentence_heads_the_page_and_the_rest_reads_below(f
 def test_each_mark_opens_the_view_its_refs_lead_to(full):
     page, _ = full
     views = {m["kind"]: m["view"] for m in page["marks"]}
-    assert views["underline"].startswith("test:") and views["strike"] == "claims"
+    assert views["underline"].startswith("test:")
+    assert "strike" not in views  # a strike needs a contradicted claim: none without the check
     assert set(views.values()) <= set(page["views"])
 
 
@@ -245,9 +240,8 @@ def test_a_strike_is_a_false_claim_and_a_bracket_an_unsaid_one(kind, tone, said,
 
 
 @pytest.mark.parametrize("kind", ["test_run", "build_run"])
-def test_a_mark_on_an_older_run_still_opens_it(kind, tmp_path, monkeypatch):
-    hub = hub_for("claude_checkout_feature", tmp_path)
-    run = hub.runs("log-1")[0]
+def test_a_mark_on_an_older_run_still_opens_it(kind):
+    run, harness, events, _, _ = case_of("claude_checkout_feature")
     runs = [
         {"id": f"f{i}", "kind": kind, "summary": f"Run {i}", "refs": [],
          "data": {"status": "passed"}}
@@ -257,9 +251,7 @@ def test_a_mark_on_an_older_run_still_opens_it(kind, tmp_path, monkeypatch):
         narrative=Sentence(text="It works.", refs=["f1"]),
         marks=[Mark(text="It works", kind="underline", refs=["f1"])],
     )
-    view = View(spec=spec, status="live", facts={"facts": runs}, steps=5)
-    monkeypatch.setattr(hub, "view_of", lambda r: view)
-    page = Engine(hub).page(run.run_id)
+    page = page_of(run, harness, events, {"facts": runs}, spec)
     assert page["marks"][0]["view"] == "test:f1"
     assert page["views"]["test:f1"]["passed"]
     proof = next(t for t in page["views"]["summary"]["tiles"] if t[0] == "proof")
@@ -302,3 +294,35 @@ def leaf(path: str) -> dict:
 )  # fmt: skip
 def test_what_no_fact_backs_in_a_picture_is_called_an_illustration(block, label):
     assert _illustration(TypeAdapter(Block).validate_python(block)) == label
+
+
+def test_links_are_the_prs_and_issues_gh_printed_once_each():
+    """Moved from luseit's Hub.links (its test_links needed the Hub)."""
+    from datetime import UTC, datetime
+
+    from lucid_skill.models import ToolCall, ToolKind
+    from lucid_skill.web.page import links
+
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def call(command, out):
+        return ToolCall(id="c", name="Bash", kind=ToolKind.SHELL, command=command,
+                        output_tail=out, started_at=at, ended_at=at)  # fmt: skip
+
+    pr = "https://github.com/o/r/pull/25"
+    events = [
+        call("gh pr create --fill", f"{pr}\n"),
+        call("gh pr view 25", "https://github.com/o/r/pull/99"),  # not opened here
+        call("gh issue create -t x", "https://github.com/o/r/issues/7"),
+        call("gh pr create --fill", pr),
+    ]
+    assert links(events) == [("PR", "#25", pr), ("ISSUE", "#7", "https://github.com/o/r/issues/7")]
+
+
+def test_a_title_is_the_prompts_first_line_cut_at_a_word():
+    from lucid_skill.web.page import short_title
+
+    assert short_title("<pasted_content>\nFix the login\nmore") == "Fix the login"
+    assert short_title("") == "no prompt"
+    long = short_title("word " * 20)
+    assert long.endswith("…") and len(long) <= 40
