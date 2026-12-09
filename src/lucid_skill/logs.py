@@ -39,6 +39,27 @@ def latest_codex_log(cwd: str, codex_dir: Path, now: datetime) -> str | None:
     return str(best) if best else None
 
 
+def find_log(cwd: Path, log: Path | None = None, session: str | None = None,
+             now: datetime | None = None, claude_dir: Path = CLAUDE_DIR,
+             codex_dir: Path = CODEX_DIR) -> Path:  # fmt: skip
+    """The session log to report on: `log` as given; else Claude Code's log of `session` (the
+    skill passes CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs);
+    else the newest Claude Code or Codex log of `cwd`. Raises LookupError when none is found."""
+    if log:
+        return log
+    if session:
+        found = sorted(claude_dir.glob(f"projects/*/{session}.jsonl"))
+        if found:
+            return found[0]
+    # shortcut: Codex sets no session id we know of; the newest rollout of this cwd is taken.
+    found = [p for p in (latest_claude_log(str(cwd), claude_dir),
+                         latest_codex_log(str(cwd), codex_dir, now or datetime.now()))
+             if p]  # fmt: skip
+    if not found:
+        raise LookupError(f"no Claude Code or Codex session log for {cwd}")
+    return Path(max(found, key=lambda p: Path(p).stat().st_mtime))
+
+
 def _rollout_cwd(path: Path) -> str | None:
     try:
         with path.open(encoding="utf-8") as f:

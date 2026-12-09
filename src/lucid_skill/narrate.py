@@ -5,7 +5,6 @@ constants from narrator/live.py; function_name and DEFINITION from narrator/expl
 The narrator itself (model calls, debounce, spec store) did not come: the agent writes the spec.
 """
 
-import json
 import re
 
 from lucid_skill.git.diff import FileChange, Hunk
@@ -64,35 +63,32 @@ def gist(change: FileChange) -> dict:
 
 
 def facts_input(facts: dict, new, language: str = "auto",
-                changes: list[FileChange] = ()) -> str:  # fmt: skip
+                changes: list[FileChange] = ()) -> dict:  # fmt: skip
     """luseit's narrator input without previous_spec: the agent writes the spec once."""
     plan = facts.get("plan") or {}
     gists = {c.path: g for c in changes if (g := gist(c))}
-    return json.dumps(
-        {
-            "prompt": facts["prompt"],
-            "language": language,
-            "tracked_mid_run": facts["tracked_mid_run"],
-            "new_facts": [
-                f.model_dump(mode="json", include={"id", "kind", "summary", "refs", "data"})
-                for f in new
+    return {
+        "prompt": facts["prompt"],
+        "language": language,
+        "tracked_mid_run": facts["tracked_mid_run"],
+        "new_facts": [
+            f.model_dump(mode="json", include={"id", "kind", "summary", "refs", "data"})
+            for f in new
+        ],
+        "run": {
+            "state": facts["run"]["state"],
+            "mix": facts["mix"],
+            "files": [
+                {k: f[k] for k in ("path", "old_path", "status", "added", "removed", "mix")}
+                | ({"edits": gists[f["path"]]} if f["path"] in gists else {})
+                for f in facts["files"]
             ],
-            "run": {
-                "state": facts["run"]["state"],
-                "mix": facts["mix"],
-                "files": [
-                    {k: f[k] for k in ("path", "old_path", "status", "added", "removed", "mix")}
-                    | ({"edits": gists[f["path"]]} if f["path"] in gists else {})
-                    for f in facts["files"]
-                ],
-                "plan": [
-                    {"id": s["step_id"], "text": s["text"], "status": s["status"]}
-                    for s in plan.get("plan", {}).get("steps", [])
-                ],
-            },
+            "plan": [
+                {"id": s["step_id"], "text": s["text"], "status": s["status"]}
+                for s in plan.get("plan", {}).get("steps", [])
+            ],
         },
-        ensure_ascii=False,
-    )
+    }
 
 
 def with_fact_flags(spec: RenderSpec, facts: dict) -> RenderSpec:

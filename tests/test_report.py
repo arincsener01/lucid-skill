@@ -1,0 +1,184 @@
+"""The skill's two commands (NAR-74): finding the log, picking the run and its base, and the
+page written from the agent's spec."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from lucid_skill.cli import app
+from lucid_skill.logs import claude_slug, find_log
+from lucid_skill.report import base_of, pick_run
+from lucid_skill.runs.bus import Run
+
+GOLDEN = Path(__file__).parent / "golden"
+T0 = datetime(2026, 12, 9, 10, tzinfo=UTC)
+
+
+def run(n: int, prompt: str) -> Run:
+    return Run(run_id=f"a#{n}", agent_id="a", prompt=prompt, started_at=T0 + timedelta(hours=n))
+
+
+# --- finding the log -----------------------------------------------------------------------
+
+
+def test_a_claude_log_is_found_by_session_id_else_by_the_folders_slug(tmp_path):
+    claude, codex = tmp_path / "claude", tmp_path / "codex"
+    cwd = "C:\\dev\\shop"
+    folder = claude / "projects" / claude_slug(cwd)
+    folder.mkdir(parents=True)
+    (folder / "old.jsonl").write_text("{}\n")
+    (folder / "s1.jsonl").write_text("{}\n")
+    os.utime(folder / "old.jsonl", (1, 1))
+    assert claude_slug(cwd) == "C--dev-shop"
+    assert (
+        find_log(Path(cwd), session="old", claude_dir=claude, codex_dir=codex).name == "old.jsonl"
+    )
+    newest = find_log(Path(cwd), claude_dir=claude, codex_dir=codex)
+    assert newest.name == "s1.jsonl"
+    given = tmp_path / "given.jsonl"
+    assert find_log(Path(cwd), log=given, claude_dir=claude, codex_dir=codex) == given
+
+
+def test_a_codex_rollout_is_found_by_the_cwd_it_starts_with(tmp_path):
+    codex = tmp_path / "codex"
+    day = codex / "sessions" / T0.strftime("%Y/%m/%d")
+    day.mkdir(parents=True)
+    for name, cwd in (("rollout-a.jsonl", "/w/other"), ("rollout-b.jsonl", "/w/shop")):
+        meta = {"type": "session_meta", "payload": {"cwd": str(Path(cwd))}}  # as the OS writes it
+        (day / name).write_text(json.dumps(meta) + "\n")
+    found = find_log(Path("/w/shop"), now=T0, claude_dir=tmp_path / "none", codex_dir=codex)
+    assert found.name == "rollout-b.jsonl"
+    with pytest.raises(LookupError):
+        find_log(Path("/w/none"), now=T0, claude_dir=tmp_path / "none", codex_dir=codex)
+
+
+# --- which run -----------------------------------------------------------------------------
+
+SLASH = (
+    "<command-message>lucid-report</command-message>\n"
+    "<command-name>/lucid-report</command-name>\n<command-args></command-args>"
+)
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        SLASH,
+        SLASH.replace("lucid-report<", "plug:lucid-report<").replace("/lucid", "/plug:lucid"),
+        "/lucid-report",
+        "$lucid-report",
+    ],
+)
+def test_a_bare_skill_call_is_skipped_for_the_run_before_it(prompt):
+    runs = [run(1, "fix the login"), run(2, prompt)]
+    assert pick_run(runs).run_id == "a#1"
+
+
+def test_work_then_report_in_one_prompt_is_the_last_run():
+    runs = [run(1, "fix the login"), run(2, "add a test, then /lucid-report")]
+    assert pick_run(runs).run_id == "a#2"
+    assert pick_run(runs, "previous").run_id == "a#1"  # "raporla" alone: the agent says so
+    assert pick_run(runs, "a#1").run_id == "a#1"
+    with pytest.raises(LookupError):
+        pick_run(runs, "a#9")
+    with pytest.raises(LookupError):
+        pick_run([run(1, SLASH)], "previous")
+
+
+# --- the diff base -------------------------------------------------------------------------
+
+
+def git(repo: Path, *args: str, at: datetime | None = None) -> str:
+    env = {**os.environ}
+    if at:
+        env["GIT_COMMITTER_DATE"] = env["GIT_AUTHOR_DATE"] = at.isoformat()
+    cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args]
+    return subprocess.run(cmd, cwd=repo, env=env, check=True, capture_output=True,
+                          text=True).stdout.strip()  # fmt: skip
+
+
+def test_the_base_is_head_when_the_run_started_so_its_own_commits_count(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / "a.txt").write_text("1\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "before", at=T0)
+    before = git(repo, "rev-parse", "HEAD")
+    started = run(0, "go")
+    started.started_at = T0 + timedelta(minutes=5)
+    (repo / "a.txt").write_text("2\n")
+    git(repo, "commit", "-qam", "during the run", at=T0 + timedelta(minutes=10))
+    assert base_of(repo, started, None) == before
+    assert base_of(repo, started, "HEAD") == git(repo, "rev-parse", "HEAD")
+    started.started_at = T0 - timedelta(days=1)  # before any commit: everything is the run's
+    assert base_of(repo, started, None) == "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+# --- facts, then report --------------------------------------------------------------------
+
+
+def test_facts_then_report_writes_one_safe_page_and_says_what_it_dropped(tmp_path):
+    log = GOLDEN / "claude_bugfix" / "session.jsonl"
+    facts_file = tmp_path / "facts.json"
+    out = CliRunner().invoke(app, ["facts", "--log", str(log), "--out", str(facts_file)])
+    assert out.exit_code == 0, out.output
+    facts = json.loads(facts_file.read_text(encoding="utf-8"))
+    assert facts["lucid"]["run"].endswith("#1") and facts["language"] == "auto"
+    assert "previous_spec" not in facts
+    first = facts["new_facts"][0]["id"]
+    spec = {
+        "narrative": {"text": "It fixed </script><b>the bug</b>.", "refs": [first]},
+        "impact": [{"area": "users", "text": "Nothing backs this.", "refs": ["f999"]}],
+    }
+    spec_file = tmp_path / "spec.json"
+    spec_file.write_text(json.dumps(spec), encoding="utf-8")
+    page = tmp_path / "out" / "run.html"
+    out = CliRunner().invoke(app, ["report", "--spec", str(spec_file), "--facts",
+                                   str(facts_file), "--out", str(page), "--keep-spec"])  # fmt: skip
+    assert out.exit_code == 0, out.output
+    assert "dropped impact[0]: unknown fact id f999" in out.stderr
+    assert out.stdout.strip() == str(page.resolve())
+    html = page.read_text(encoding="utf-8")
+    assert '<meta http-equiv="Content-Security-Policy"' in html
+    data = re.search(r'<script id="luseit-run" type="application/json">(.*?)</script>', html, re.S)
+    assert data and "<" not in data[1]  # the agent's </script> stays text
+    assert "It fixed" in json.loads(data[1])["page"]["headline"]
+    assert page.with_suffix(".spec.json").exists()
+
+
+def test_without_a_spec_the_page_shows_the_facts_alone(tmp_path):
+    log = GOLDEN / "codex_research" / "session.jsonl"
+    page = tmp_path / "p.html"
+    out = CliRunner().invoke(app, ["report", "--log", str(log), "--out", str(page)])
+    assert out.exit_code == 0, out.output
+    assert "facts alone" in out.stderr and page.stat().st_size > 1000
+
+
+def test_the_cli_loads_no_server_tui_or_model_package():
+    code = (
+        "import sys, lucid_skill.cli, lucid_skill.report\n"
+        "heavy = ('psutil', 'uvicorn', 'starlette', 'rich', 'anthropic', 'openai')\n"
+        "print([m for m in heavy if m in sys.modules])"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"
+
+
+def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    log = GOLDEN / "codex_research" / "session.jsonl"
+    out = CliRunner().invoke(app, ["report", "--log", str(log)])
+    assert out.exit_code == 0, out.output
+    folder = tmp_path / "lucid-report"
+    assert (folder / ".gitignore").read_text() == "*\n"
+    assert Path(out.stdout.strip()).parent == folder.resolve()

@@ -1,0 +1,155 @@
+"""A finished run, from its session log to one HTML file, with no server and no model call.
+
+`facts` picks the run and the commit its changes are measured from, and writes what the agent
+reads to write its spec. `report` rebuilds the same facts (same log, run, base and cut-off time),
+validates the agent's spec against them and writes the page. Started from luseit's cli._run_facts.
+"""
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from lucid_skill.adapters import codex
+from lucid_skill.facts.extract import build
+from lucid_skill.facts.models import FactsDoc
+from lucid_skill.git.baseline import EMPTY_TREE, Baseline, GitError, edited_repo, git, repo_root
+from lucid_skill.git.diff import NOT_A_REPO, FileChange, attribute, diff
+from lucid_skill.i18n import code
+from lucid_skill.narrate import facts_input, with_fact_flags
+from lucid_skill.render.validate import Dropped, validate
+from lucid_skill.runs.bus import Run
+from lucid_skill.runs.segment import event_time
+from lucid_skill.runs.watch import RunWatcher, collect
+from lucid_skill.web.export import page_file
+from lucid_skill.web.page import build as build_page
+from lucid_skill.web.page import row
+
+MAX_DIFF_LINES = 400  # per file, as luseit's server sent it
+# The prompt that only calls the skill: Claude Code's slash command block, or "/x" or "$x"
+# typed alone (Codex). Its run is the report's own, so the run before it is reported.
+SKILL_CALL = re.compile(
+    r"^\s*(?:<command-message>[^<]*</command-message>\s*)?"
+    r"(?:<command-name>[/$]?(?:[\w.-]+:)?lucid-report</command-name>|[/$](?:[\w.-]+:)?lucid-report\b)"
+)
+
+
+@dataclass
+class Picked:
+    """One run and what its facts are built from: enough to build the same facts again."""
+
+    log: Path
+    harness: str
+    run: Run
+    events: list
+    root: Path | None
+    base: str | None  # the commit (or tree) its changes are measured from
+    until: datetime | None  # events after this are left out: the report's own steps
+    changes: list[FileChange] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+def pick_run(runs: list[Run], run_id: str | None = None) -> Run:
+    """`run_id` if given ("previous": the one before the last); else the last run, unless its
+    prompt only calls this skill: then the one before it ("do X, then report" is one run, and
+    the last). A report asked in plain words ("raporla") cannot be told from work by its prompt:
+    the agent knows, and passes "previous"."""
+    if run_id == "previous":
+        if len(runs) < 2:
+            raise LookupError("no run before this one")
+        return runs[-2]
+    if run_id:
+        found = next((r for r in runs if r.run_id == run_id), None)
+        if found is None:
+            raise LookupError(f"no run {run_id!r}; runs: {[r.run_id for r in runs]}")
+        return found
+    if not runs:
+        raise LookupError("the log has no run yet")
+    if len(runs) > 1 and SKILL_CALL.match(runs[-1].prompt):
+        return runs[-2]
+    return runs[-1]
+
+
+def base_of(root: Path, run: Run, base: str | None) -> str:
+    """`base` as a commit; else the commit HEAD was at when the run started, so commits the run
+    made count as its changes too. A repo with no commit before the run: the empty tree.
+    shortcut: files already changed before the run look like the run's changes, and so does
+    every untracked file; snapshot the tree at the run's start if that misleads in practice."""
+    if base:
+        return git(root, "rev-parse", "--verify", f"{base}^{{commit}}").strip()
+    at = run.started_at.isoformat()
+    return git(root, "rev-list", "-1", f"--before={at}", "HEAD").strip() or EMPTY_TREE
+
+
+def pick(log: Path, run_id: str | None = None, base: str | None = None,
+         until: datetime | None = None) -> Picked:  # fmt: skip
+    harness = "codex" if codex.is_rollout(log) else "claude_code"
+    watcher = RunWatcher(log.stem, log, harness)
+    runs, run_events = collect(watcher)
+    run = pick_run(runs, run_id)
+    events = [e for e in run_events[run.run_id] if until is None or event_time(e) <= until]
+    if until is None and events:
+        until = max(event_time(e) for e in events)
+    cwd = watcher.tail.parser.cwd
+    every = [e for evs in run_events.values() for e in evs]
+    found = edited_repo(cwd, every) or (repo_root(cwd) if cwd else None)
+    p = Picked(log, harness, run, events, Path(found) if found else None, None, until)
+    if p.root is None:
+        p.notes.append(NOT_A_REPO)
+        return p
+    try:
+        p.base = base_of(p.root, run, base)
+        p.changes = diff(p.root, Baseline(sha=p.base, ref="", taken_at=run.started_at,
+                                          untracked=frozenset()))  # fmt: skip
+    except GitError as e:
+        p.notes.append(f"no file changes: {e}")
+        return p
+    attribute(p.changes, events, p.root)
+    return p
+
+
+def facts_of(p: Picked) -> FactsDoc:
+    return build(p.run, p.harness, p.events, str(p.root or ""), p.changes, p.notes)
+
+
+def agent_input(p: Picked, doc: FactsDoc) -> dict:
+    """What the agent reads: luseit's narrator input, and what `report` needs to rebuild it."""
+    facts = doc.model_dump(mode="json")
+    return {
+        "lucid": {
+            "log": str(p.log),
+            "run": p.run.run_id,
+            "base": p.base,
+            "until": p.until.isoformat() if p.until else None,
+        },
+        **facts_input(facts, doc.facts, "auto", p.changes),
+    }
+
+
+def diffs(changes: list[FileChange], page: dict) -> dict[str, dict]:
+    """Every diff view's file, cut so that one huge file cannot stall the page (server.diff)."""
+    files = {v["file"] for v in page["views"].values() if v["kind"] == "diff"}
+    out = {}
+    for c in changes:
+        if c.path in files:
+            lines = [line for hunk in c.hunks for line in [(" ", hunk.header), *hunk.lines]]
+            out[c.path] = {"path": c.path, "lines": lines[:MAX_DIFF_LINES],
+                           "cut": max(0, len(lines) - MAX_DIFF_LINES)}  # fmt: skip
+    return out
+
+
+def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
+    """The page as one HTML file, what the validator dropped from the spec, and whether the
+    page fell back to the facts alone (no spec, or no valid narrative)."""
+    facts = facts_of(p).model_dump(mode="json")
+    language = code((raw or {}).get("language"))
+    checked = validate(raw or {}, facts, language)
+    spec = with_fact_flags(checked.spec, facts)
+    status = "basic" if checked.fallback else "live"
+    page = build_page(p.run, p.harness, facts, spec, status, p.changes, p.events, language,
+                      row(p.run, language, status))  # fmt: skip
+    return page_file(page, diffs(p.changes, page)), checked.dropped, checked.fallback
+
+
+def file_name(run: Run) -> str:
+    return f"{run.run_id.replace('#', '-')}.html"
