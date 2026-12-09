@@ -1,0 +1,15 @@
+{
+  "narrative": {"text": "Müşteriler artık üyelik ve toplu alım indirimini fiyat hesabında görüyor. 5 testin hepsi geçti. Senin yapman gereken bir şey yok.", "refs": ["f1"]},
+  "why": {"text": "İndirim kuralları stok toplamının içine gömülüydü.", "refs": ["f1"]},
+  "block": {
+    "type": "sequence",
+    "participants": ["Müşteri", "Stok", "Fiyatlama", "Testler"],
+    "messages": [
+      {"id": "m1", "title": "toplam değeri ister", "sender": "Müşteri", "receiver": "Stok", "refs": ["f1"], "files": ["src/shelf/inventory.py"]},
+      {"id": "m2", "title": "unit_price(kitap, üye)", "sender": "Stok", "receiver": "Fiyatlama", "refs": ["f1"], "files": ["src/shelf/pricing.py"]},
+      {"id": "m3", "title": "indirimli birim fiyat", "sender": "Fiyatlama", "receiver": "Stok", "reply": true, "refs": ["f1"], "files": ["src/shelf/pricing.py"]},
+      {"id": "m4", "title": "kuruşa yuvarlanmış toplam", "sender": "Stok", "receiver": "Müşteri", "reply": true, "refs": ["f1"], "files": ["src/shelf/inventory.py"]},
+      {"id": "m5", "title": "yuvarlama testi 🚀", "sender": "Testler", "receiver": "Stok", "refs": ["f1"], "files": ["tests/test_inventory.py"]}
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "narrative": {
+    "text": "Inventory.remove now refuses to take out more copies than are in stock, so stock can no longer go negative. A new test covers it and all 5 tests pass.",
+    "refs": ["f3", "f4", "f6"]
+  },
+  "impact": [
+    {"area": "users", "text": "Removing more than is in stock now raises ValueError instead of going negative.", "refs": ["f3"]}
+  ],
+  "flags": [],
+  "block": {
+    "type": "chain",
+    "steps": [
+      {"id": "cause", "title": "remove() did not check stock", "kind": "cause", "refs": ["f1"]},
+      {"id": "fix", "title": "Stock check before subtracting", "sub": "raises ValueError", "kind": "fix", "refs": ["f3"], "files": ["src/shelf/inventory.py"]},
+      {"id": "proof", "title": "New test, 5 passed", "kind": "proof", "refs": ["f4", "f5", "f6"], "files": ["tests/test_inventory.py"]}
+    ]
+  }
+}

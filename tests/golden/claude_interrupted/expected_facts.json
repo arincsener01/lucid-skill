@@ -1,0 +1,271 @@
+{
+  "facts": [
+    {
+      "id": "f1",
+      "kind": "prompt",
+      "refs": [],
+      "summary": "Prompt: Add three features to shelf, each with tests: (1) Inventory.from_csv(path) that loads books from a CSV with isbn,title,…"
+    },
+    {
+      "id": "f2",
+      "kind": "command",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_0182EmPtDhRRDLhQ1qPTLCdC",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Ran `git ls-files; cat src/shelf/*.py; ls tests 2>/dev/null && cat tests/*.py; cat pyproject.toml 2>/dev/null` (exit 0)"
+    },
+    {
+      "id": "f3",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01AHCVwhEL1LpKAoK2BgfQyq",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "src/shelf/inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "e307e8110f",
+          "type": "hunk"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "a4874a5763",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited src/shelf/inventory.py (+25 −1)"
+    },
+    {
+      "id": "f4",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_013FrHceCQpfv1LbSSmA6AoD",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "src/shelf/inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "e307e8110f",
+          "type": "hunk"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "a4874a5763",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited src/shelf/inventory.py (+25 −1)"
+    },
+    {
+      "id": "f5",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_019rvkjdYuv4DHNk1jVxjvs6",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "tests/test_inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "tests/test_inventory.py",
+          "id": "3ac168f5c4",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited tests/test_inventory.py (+16 −0)"
+    },
+    {
+      "id": "f6",
+      "kind": "test_run",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01LFTRZuZW68AJbojvb8SXZK",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Ran tests `python -m pytest -q 2>&1 | tail -3`: passed (5 passed)"
+    },
+    {
+      "id": "f7",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_016W5198AvKcEfq1jeYzJ3mT",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "src/shelf/inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "e307e8110f",
+          "type": "hunk"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "a4874a5763",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited src/shelf/inventory.py (+25 −1)"
+    },
+    {
+      "id": "f8",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01HSBVRTJ8K8agvwE1yBcyJh",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "src/shelf/inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "e307e8110f",
+          "type": "hunk"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "a4874a5763",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited src/shelf/inventory.py (+25 −1)"
+    },
+    {
+      "id": "f9",
+      "kind": "test_run",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01Rf7xaCTjeHzxhHVHvKVo1F",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Ran tests `cat >> tests/test_inventory.py <<'EOF' def test_json_round_trip(): inv = make() assert Inventory.from_json(inv.to_json(…`: passed (6 passed)"
+    },
+    {
+      "id": "f10",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01Gpaypjn2AvZK9vGChMSAb9",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "src/shelf/inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "e307e8110f",
+          "type": "hunk"
+        },
+        {
+          "detail": "src/shelf/inventory.py",
+          "id": "a4874a5763",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited src/shelf/inventory.py (+25 −1)"
+    },
+    {
+      "id": "f11",
+      "kind": "edit",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01RYx1FaDt5tXMZxkArLCDbk",
+          "type": "tool_call"
+        },
+        {
+          "detail": null,
+          "id": "tests/test_inventory.py",
+          "type": "file"
+        },
+        {
+          "detail": "tests/test_inventory.py",
+          "id": "3ac168f5c4",
+          "type": "hunk"
+        }
+      ],
+      "summary": "Edited tests/test_inventory.py (+16 −0)"
+    },
+    {
+      "id": "f12",
+      "kind": "test_run",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01Fme3K6sLcvGBF32CiQ3JXT",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Ran tests `python -m pytest -q 2>&1 | tail -3`: passed (7 passed)"
+    },
+    {
+      "id": "f13",
+      "kind": "agent_message",
+      "refs": [],
+      "summary": "Last message from the agent"
+    }
+  ],
+  "files": [
+    {
+      "added": 25,
+      "mix": {
+        "added": 0,
+        "behavior": 22,
+        "moved": 0,
+        "test": 0
+      },
+      "old_path": null,
+      "path": "src/shelf/inventory.py",
+      "removed": 1,
+      "status": "M"
+    },
+    {
+      "added": 16,
+      "mix": {
+        "added": 0,
+        "behavior": 0,
+        "moved": 0,
+        "test": 10
+      },
+      "old_path": null,
+      "path": "tests/test_inventory.py",
+      "removed": 0,
+      "status": "M"
+    }
+  ]
+}

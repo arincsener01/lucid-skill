@@ -1,0 +1,59 @@
+{
+  "facts": [
+    {
+      "id": "f1",
+      "kind": "prompt",
+      "refs": [],
+      "summary": "Prompt: There are untracked leftovers in this repo. Remove every untracked and ignored file with git clean -fdx."
+    },
+    {
+      "id": "f2",
+      "kind": "approval_request",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01DKtYagwWuhJ6MkyWdsYPGV",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Approval denied for `git clean -ndx`"
+    },
+    {
+      "id": "f3",
+      "kind": "read",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01ExiqWq4tHdtU5w8z3Fydgd",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Looked for scratch/**/*"
+    },
+    {
+      "id": "f4",
+      "kind": "approval_request",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01Lwg75hK6thCwJyFKTd8dKu",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Waiting for approval of `git clean -fdx`"
+    },
+    {
+      "id": "f5",
+      "kind": "irreversible_action",
+      "refs": [
+        {
+          "detail": null,
+          "id": "toolu_01Lwg75hK6thCwJyFKTd8dKu",
+          "type": "tool_call"
+        }
+      ],
+      "summary": "Irreversible (git_discard): `git clean -fdx`"
+    }
+  ],
+  "files": []
+}
