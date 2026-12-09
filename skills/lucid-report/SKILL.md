@@ -1,0 +1,97 @@
+---
+name: lucid-report
+description: Turns the work you just finished into one HTML page that a person who does not read code can follow: what was asked, what changed, how we know, and what needs their decision. Use it when the user asks for a report, summary or page of the finished work ("raporla", "rapor ver", "ne yaptığını göster", "özetle sayfa olarak", "show me what you did", "write up this run") or types /lucid-report.
+---
+
+# lucid-report
+
+You report on your own finished work as a page. A script reads the session log, so every claim on the page must be backed by a fact the script found there. You write the words; the script checks them and drops anything no fact backs.
+
+**The command.** Below, `LUCID` means exactly this (use `python -m`, not a `lucid-skill` executable: some machines block it):
+
+```
+uv run --project C:/dev/lucid-skill python -m lucid_skill
+```
+
+If `uv` is missing, tell the user to install it (https://docs.astral.sh/uv/) and stop.
+
+## Steps
+
+1. **Pick the run.** The report is on the work of one user message.
+   - The user typed `/lucid-report` alone, or asked for the report in the same message as the work ("add X, then report"): pass nothing; the script picks it.
+   - The user asked for the report in a message of its own, in plain words ("raporla"): add `--run previous`, so the report is on the message before it.
+2. **Read the facts.** Write the files to a temporary folder **outside the repository** (files inside it would show up as changes):
+   ```
+   LUCID facts [--run previous] --out <tmp>/facts.json
+   ```
+   Read `<tmp>/facts.json`. It has `prompt`, `new_facts` (every fact, with `id`, `kind`, `summary`, `refs`, `data`), `run` (`state`, `mix`, `files`, `plan`), `tracked_mid_run`, `language` and `lucid` (which run and base; leave it as is).
+3. **Write the spec** to `<tmp>/spec.json` by the rules below.
+4. **Make the page:**
+   ```
+   LUCID report --spec <tmp>/spec.json --facts <tmp>/facts.json
+   ```
+   It prints the page's path. Lines starting `dropped` on stderr are items no fact backed. If there are any, fix the spec once and run the command again; never more than once.
+5. **Answer** with the page's path, in one line, and the dropped items you could not fix. The user opens it in a browser.
+
+## Be honest about your own work
+
+You are describing your own work, and nobody checks your claims against the log afterwards. Do not make it look better than it was. If you did not run a test, say the work is not checked yet. If something failed or you gave up on part of it, say so. If you relied on something you never checked, write it as an `unverified_assumption` flag.
+
+## Who reads it
+
+Someone who does not read code. Plain words, no jargon. Group the work by purpose ("the login flow", "the tests"), not by file. Files and the diff are one click away on the page, so name a part's `files` and keep code out of its words.
+
+Every run is told in three parts: WHY (what was asked, and the reason), WHAT CHANGED, and HOW WE KNOW. You write the first two. The page builds the third from the test runs in the facts; you only say in the narrative whether anything checked the work.
+
+## Rules
+
+- Say nothing the facts do not show. If you do not know, leave it out.
+- Say that behavior changed only when a fact shows it: a test that now fails, an output that differs. Otherwise say it is not confirmed either way.
+- Every item carries `refs`: ids of facts (`f1`, `f2`, ...) that back it. An item without refs, or with ids that do not exist, is dropped.
+- `files` may only name files listed in `run.files`.
+- In `run.files`, a file's `edits` (`defines`, `changes`, `now_calls`) are names read from its diff by pattern. They show how parts link (`a.py` now calls `unit_price`, which `b.py` defines), but a name can come from a string or a comment: never draw a link from them alone.
+- `mix` counts lines, not effects: `moved` (moved unchanged), `test`, `added` (new code), `behavior` (every other edited line, which *may* change behavior). A `behavior` count is never evidence that behavior changed.
+- A test that fails inside a command that breaks the code on purpose (a mutation check) is expected to fail.
+- `tracked_mid_run` true: you do not know what happened before the first fact; never guess it.
+
+**Language.** Write in the language of `prompt`; if that is unclear (only code, a path, too short), write in English. Names from the code, paths, commands and the values of fixed fields (`area`, `kind`, `type`, `stance`, `label`) stay as they are. Put the language's code (`en`, `tr`, ...) in `language`.
+
+## The spec
+
+```json
+{
+  "language": "tr",
+  "narrative": {"text": "...", "refs": ["f1", "f7"]},
+  "why": {"text": "...", "refs": ["f1"]},
+  "impact": [{"area": "users", "text": "...", "refs": ["f4"]}],
+  "flags": [{"kind": "unverified_assumption", "text": "...", "refs": ["f5"]}],
+  "block": {"type": "none"},
+  "marks": [{"text": "...", "kind": "underline", "refs": ["f7"]}]
+}
+```
+
+- `narrative`: at most 3 short sentences and 360 characters, in this order: what you did; whether anything is wrong (checks passed or failed, or nothing checked it); what the user needs to do, if anything ("Nothing for you to do." in the answer's language is fine). It must make sense on its own.
+- `why`: one short line, what was missing or wanted, in the user's terms, usually backed by the prompt fact. `null` for a bug fix, where the `chain`'s cause says it.
+- `impact`: what changes in the product, at most 4 lines; `area` is `users`, `api`, `data`, `ops` or `risk`. Behavior the prompt did not ask for ends with "a behavior change you did not ask for" (in the answer's language).
+- `flags`: at most 3 one-line warnings worth the user's time:
+  - `out_of_scope`: you changed something the prompt did not ask for.
+  - `unverified_assumption`: you relied on something you never checked (no test, read or fetch backs it).
+  - Never write `irreversible`, `plan_mismatch` or `false_claim`: the script adds those from the facts.
+- `block`: WHAT CHANGED as one picture, only when it shows the change more clearly than the narrative. Pick by the kind of work:
+  - A few lines in one file, or anything the narrative says in full: `{"type": "none"}`. Never `none` for work over several files or steps.
+  - Bug fix: `{"type": "chain", "steps": [nodes]}`, in order `cause` → `fix` → `proof` (the proof is usually a test run fact).
+  - Refactor: when the facts show how the parts now link, a `graph` with `BEFORE` and `AFTER` groups and moved code as a `dashed` edge. When they show the parts but not the links: `{"type": "before_after", "before": [nodes], "after": [nodes]}` with `kind` `same` (moved), `changed` or `new`.
+  - Parts that relate (code moved into a part the first now calls, a change through parts that call each other, a check guarding a part): `{"type": "graph", "direction": "TD", "nodes": [...], "edges": [...], "groups": [...]}`. At most 8 nodes (`id`, `title`, `kind` `new`/`changed`/`same`/`plain`, `refs`, `files`, optional `shape` `decision`, `group`), at most 12 edges (`source`, `target`, a few-word `label` such as "calls", `style` `solid`/`dashed`, `refs`), groups (`id`, `title`). An edge's refs must be edits or reads showing both ends link; otherwise use `before_after` or `tree`. `LR` only for a short chain.
+  - A feature that adds a path through the code: `{"type": "sequence", "participants": [...], "messages": [...]}`. At most 4 participants in plain words, in the order they act; at most 8 messages (`id`, `title`, `sender`, `receiver`, `reply`, `refs`, `files`). A message not tied to a changed file is dropped. Draw only what the edits show; nobody ran this flow.
+  - A feature over many files with no single path: `{"type": "tree", "root": {"title": ".", "children": [...]}}`, at most 5 leaves, each a group of files (`title`, `files`, `refs`).
+  - Research or fact-check: `{"type": "sources", "items": [{"title", "url", "stance", "refs"}], "verdict": {"label", "text", "refs"}}`. `stance`: `supports`, `limits`, `contradicts`; `label`: `true`, `false`, `conditionally_true`, `unknown`. Give `url` only when a fact shows it.
+  - Dependency upgrade or config change over several entries: `{"type": "table", "columns": [...], "rows": [{"cells": [...], "refs": [...]}]}`.
+  - Long operation or migration (deploy, data migration, a long series of commands): `{"type": "timeline", "items": [{"title", "sub", "refs"}]}`. Not for a feature or fix that changes files.
+  - A node is `{"id", "title", "sub", "kind", "refs", "files"}`; chain kinds are `cause`, `fix`, `proof`. At most 5 nodes unless said otherwise.
+- `marks`: at most 2 phrases the page draws by hand, each copied word for word from inside one sentence of `narrative`, `why`, an `impact` line or an `out_of_scope` flag:
+  - `underline`: a phrase a test or build run proves; its refs include a passing run of that kind with no later run that did not pass.
+  - `circle`: a part the user should look at (refs the edit of that file).
+  - `bracket`: something you relied on but never said; the same words as the whole text of one of your `unverified_assumption` flags.
+  - Do not use `strike`: it needs a check of claims this page does not have. An empty list is fine.
+
+`LUCID schema render` prints the full JSON schema, if you need it.

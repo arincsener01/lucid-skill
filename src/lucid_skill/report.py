@@ -73,8 +73,10 @@ def pick_run(runs: list[Run], run_id: str | None = None) -> Run:
 def base_of(root: Path, run: Run, base: str | None) -> str:
     """`base` as a commit; else the commit HEAD was at when the run started, so commits the run
     made count as its changes too. A repo with no commit before the run: the empty tree.
-    shortcut: files already changed before the run look like the run's changes, and so does
-    every untracked file; snapshot the tree at the run's start if that misleads in practice."""
+    shortcut: changes are measured up to the working tree now, not the run's end: files already
+    changed before the run, every untracked file, and work done after it (a later run) all look
+    like the run's changes. Fine when the report follows the work at once; snapshot the tree at
+    each run's start and end if that misleads in practice."""
     if base:
         return git(root, "rev-parse", "--verify", f"{base}^{{commit}}").strip()
     at = run.started_at.isoformat()
