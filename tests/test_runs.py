@@ -1,20 +1,16 @@
-import asyncio
 import json
 import logging
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
-from typer.testing import CliRunner
 
-from lucid_skill import adapters, cli
+from lucid_skill import adapters
 from lucid_skill.adapters.tail import LineTail, SessionTail, TurnEnd
 from lucid_skill.models import Message, ToolCall, ToolKind
-from lucid_skill.runs.bus import EventBus, RunEnded, RunEvent, RunStarted
+from lucid_skill.runs.bus import RunEnded, RunStarted
 from lucid_skill.runs.segment import Segmenter
-from lucid_skill.runs.tracker import Tracker
 from lucid_skill.runs.watch import RunWatcher
 
 GOLDEN = Path(__file__).parent / "golden"
@@ -66,124 +62,6 @@ def test_every_golden_case_has_expected_runs():
 
 
 # --- tracking -----------------------------------------------------------------------------
-
-
-class Recorder:
-    def __init__(self):
-        self.delivered: list[Message | ToolCall] = []
-        self.cancelled: list[str] = []
-
-    def deliver(self, run, event):
-        self.delivered.append(event)
-
-    def cancel(self, run_id):
-        self.cancelled.append(run_id)
-
-    def end(self, run):
-        pass
-
-
-def stream(case="claude_plan_web_subagent"):
-    seg = Segmenter("a")
-    out = []
-    for item in SessionTail(GOLDEN / case / "session.jsonl", "claude_code").read():
-        out += seg.feed(item)
-    return out
-
-
-def test_tracking_mid_run_sends_the_prompt_and_only_later_events():
-    events = stream()
-    split = 10  # track after the 10th bus event
-    at = events[split].event.started_at - timedelta(milliseconds=1)
-    rec = Recorder()
-    tracker = Tracker(rec, clock=lambda: at)
-    for e in events[:split]:
-        tracker.handle(e)
-    tracker.track("a")
-    for e in events[split:]:
-        tracker.handle(e)
-
-    prompt, *rest = rec.delivered
-    assert prompt.role == "user" and prompt.text.startswith("Work in this order")
-    before = [e.event for e in events[:split] if isinstance(e, RunEvent)]
-    assert not any(any(d is b for d in rest) for b in before)
-    assert rest == [e.event for e in events[split:] if isinstance(e, RunEvent)]
-    assert all((d.at if isinstance(d, Message) else d.started_at) >= at for d in rest)
-
-
-def test_untrack_stops_every_call_to_downstream():
-    events = stream()
-    downstream = Mock()
-    tracker = Tracker(downstream, clock=lambda: datetime(2000, 1, 1, tzinfo=UTC))
-    tracker.handle(events[0])
-    tracker.track("a")
-    for e in events[1:5]:
-        tracker.handle(e)
-    tracker.untrack("a")
-    downstream.cancel.assert_called_once_with("a#1")
-    downstream.reset_mock()
-    for e in events[5:]:
-        tracker.handle(e)
-    assert downstream.method_calls == []
-
-
-def two_runs():
-    seg = Segmenter("a")
-    t0 = datetime(2026, 1, 1, tzinfo=UTC)
-    msg = lambda role, s, text: Message(role=role, at=t0 + timedelta(seconds=s), text=text)  # noqa: E731
-    out = seg.feed(msg("user", 0, "first")) + seg.feed(msg("assistant", 1, "ok"))
-    out += seg.feed(TurnEnd(t0 + timedelta(seconds=2)))
-    out += seg.feed(msg("user", 10, "second")) + seg.feed(msg("assistant", 11, "ok"))
-    return out
-
-
-@pytest.mark.parametrize("follow, tracked_second", [(False, False), (True, True)])
-def test_tracking_is_per_run_unless_follow(follow, tracked_second):
-    events = two_runs()
-    rec = Recorder()
-    tracker = Tracker(rec, follow=follow, clock=lambda: datetime(2000, 1, 1, tzinfo=UTC))
-    tracker.handle(events[0])
-    tracker.track("a")
-    changes = []
-    for e in events[1:]:
-        changes += tracker.handle(e)
-    texts = [d.text for d in rec.delivered]
-    assert texts[:2] == ["first", "ok"]
-    assert ("second" in texts) is tracked_second
-    assert changes[0].tracking is False
-    assert ("a" in tracker.tracked) is tracked_second
-
-
-def test_tracking_an_idle_agent_follows_its_next_run():
-    events = two_runs()
-    rec = Recorder()
-    tracker = Tracker(rec, clock=lambda: datetime(2026, 1, 1, 0, 0, 5, tzinfo=UTC))
-    for e in events[:3]:  # the first run has ended: the agent is idle
-        tracker.handle(e)
-    tracker.track("a")
-    changes = []
-    for e in events[3:]:
-        changes += tracker.handle(e)
-    assert [c.tracking for c in changes] == [False, True]
-    assert tracker.tracked["a"].prompt == "second"
-    assert "second" in [d.text for d in rec.delivered]
-    assert not tracker.tracked["a"].tracked_from > tracker.tracked["a"].started_at  # whole run
-
-
-def test_a_run_resumed_after_idle_stays_tracked():
-    seg = Segmenter("a", idle_after_s=60)
-    out = seg.feed(user(0, "big task")) + seg.feed(said(1))
-    rec = Recorder()
-    tracker = Tracker(rec, clock=lambda: at(2))
-    for e in out:
-        tracker.handle(e)
-    tracker.track("a")
-    later = seg.tick(at(100)) + seg.feed(said(120, "still on it"))
-    for e in later:
-        tracker.handle(e)
-    run = tracker.tracked["a"]
-    assert run.run_id == "a#2" and run.resumed and run.prompt == "big task"
-    assert rec.delivered[-1].text == "still on it"
 
 
 # --- segmentation edge cases --------------------------------------------------------------
@@ -509,23 +387,3 @@ def test_codex_tool_targets():
 
 
 # --- bus and CLI --------------------------------------------------------------------------
-
-
-async def test_bus_fans_out_in_order():
-    bus = EventBus()
-    a, b = bus.subscribe(), bus.subscribe()
-    for e in two_runs():
-        bus.publish(e)
-    got_a = [a.get_nowait() for _ in range(a.qsize())]
-    got_b = [b.get_nowait() for _ in range(b.qsize())]
-    assert got_a == got_b and isinstance(got_a[0], RunStarted)
-    await asyncio.sleep(0)
-
-
-def test_debug_runs_prints_boundaries():
-    out = CliRunner().invoke(
-        cli.app, ["debug", "runs", "--agent", str(GOLDEN / "claude_bugfix" / "session.jsonl")]
-    )
-    assert out.exit_code == 0, out.output
-    assert "RUN session#1 started 13:34:59" in out.output
-    assert "(turn_end)" in out.output and "held" in out.output

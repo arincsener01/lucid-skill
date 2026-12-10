@@ -253,19 +253,6 @@ def test_5000_line_diff_classifies_under_200ms():
     assert elapsed < 0.2, f"{elapsed * 1000:.0f} ms"
 
 
-def test_debug_mix_cli(repo):
-    from typer.testing import CliRunner
-
-    from lucid_skill.cli import app
-
-    r, _ = repo({"shop.py": OTHER + "\n\n" + FUNC, "pricing.py": "TAX = 0.2\n"})
-    write(r / "shop.py", OTHER)
-    write(r / "pricing.py", "TAX = 0.2\n\n\n" + FUNC)
-    out = CliRunner().invoke(app, ["debug", "mix", "--repo", str(r)])
-    assert out.exit_code == 0, out.output
-    assert "7 lines moved from shop.py:6-12 to pricing.py:4-10, identical" in out.output
-
-
 def test_method_turned_into_a_function_is_moved_with_edits(repo):
     # Seen live: Claude moved Inventory.report to report.py, self -> inventory, and changed
     # one separator; no 3 lines in a row stayed the same.

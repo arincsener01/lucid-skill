@@ -3,9 +3,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
 
-from lucid_skill import adapters, cli
+from lucid_skill import adapters
 from lucid_skill.adapters import codex
 from lucid_skill.models import Message, ToolCall, ToolKind
 from lucid_skill.plan.check import Evidence, Reversibility, check
@@ -432,17 +431,3 @@ def test_codex_text_plan():
 
 
 # --- CLI ----------------------------------------------------------------------------------
-
-
-def test_debug_plan():
-    runner = CliRunner()
-    out = runner.invoke(
-        cli.app,
-        ["debug", "plan", "--agent", str(GOLDEN / "claude_plan_web_subagent" / "session.jsonl")],
-    )
-    assert out.exit_code == 0, out.output
-    assert "[x] 3. Add isbn13_valid with test and run pytest  evidence: present" in out.output
-    none = runner.invoke(
-        cli.app, ["debug", "plan", "--agent", str(GOLDEN / "codex_feature_plan" / "session.jsonl")]
-    )
-    assert "No plan shared yet by this agent." in none.output

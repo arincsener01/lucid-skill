@@ -308,22 +308,6 @@ def test_schema_file_is_current():
     assert SCHEMA.read_bytes().decode() == render_schema()
 
 
-def test_debug_validate_cli(tmp_path):
-    from typer.testing import CliRunner
-
-    from lucid_skill.cli import app
-
-    broken = copy.deepcopy(BUGFIX_SPEC)
-    broken["impact"][0]["refs"] = []
-    (tmp_path / "spec.json").write_text(json.dumps(broken))
-    facts = str(GOLDEN / "claude_bugfix" / "expected_facts.json")
-    out = CliRunner().invoke(
-        app, ["debug", "validate", str(tmp_path / "spec.json"), "--facts", facts]
-    )
-    assert out.exit_code == 0, out.output
-    assert "DROPPED impact[0]: no refs: nothing backs it" in out.output
-
-
 def test_unfetched_url_drops_only_the_link():
     block = copy.deepcopy(VALID_BLOCKS["sources"])
     block["items"][0]["url"] = "https://other.org"

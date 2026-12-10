@@ -1,0 +1,629 @@
+{
+  "$defs": {
+    "AgentRef": {
+      "properties": {
+        "harness": {
+          "title": "Harness",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "harness"
+      ],
+      "title": "AgentRef",
+      "type": "object"
+    },
+    "Counts": {
+      "properties": {
+        "added": {
+          "default": 0,
+          "title": "Added",
+          "type": "integer"
+        },
+        "behavior": {
+          "default": 0,
+          "title": "Behavior",
+          "type": "integer"
+        },
+        "moved": {
+          "default": 0,
+          "title": "Moved",
+          "type": "integer"
+        },
+        "test": {
+          "default": 0,
+          "title": "Test",
+          "type": "integer"
+        }
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "Evidence": {
+      "enum": [
+        "present",
+        "missing",
+        "none"
+      ],
+      "title": "Evidence",
+      "type": "string"
+    },
+    "Fact": {
+      "properties": {
+        "data": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Data",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/FactKind"
+        },
+        "refs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "summary",
+        "ts"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "FactKind": {
+      "enum": [
+        "prompt",
+        "edit",
+        "command",
+        "test_run",
+        "build_run",
+        "web_fetch",
+        "web_search",
+        "read",
+        "plan_update",
+        "plan_step_done",
+        "approval_request",
+        "irreversible_action",
+        "agent_message",
+        "subagent"
+      ],
+      "title": "FactKind",
+      "type": "string"
+    },
+    "FileSummary": {
+      "description": "A FileChange without its hunk lines.",
+      "properties": {
+        "added": {
+          "title": "Added",
+          "type": "integer"
+        },
+        "binary": {
+          "title": "Binary",
+          "type": "boolean"
+        },
+        "external": {
+          "title": "External",
+          "type": "boolean"
+        },
+        "hunks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hunks",
+          "type": "array"
+        },
+        "mix": {
+          "$ref": "#/$defs/Counts"
+        },
+        "old_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Old Path"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "removed": {
+          "title": "Removed",
+          "type": "integer"
+        },
+        "shared_with": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Shared With",
+          "type": "array"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "touched_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Touched By",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "old_path",
+        "status",
+        "added",
+        "removed",
+        "binary",
+        "hunks",
+        "touched_by",
+        "external",
+        "shared_with",
+        "mix"
+      ],
+      "title": "FileSummary",
+      "type": "object"
+    },
+    "MovedBlock": {
+      "properties": {
+        "from_path": {
+          "title": "From Path",
+          "type": "string"
+        },
+        "from_range": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "From Range",
+          "type": "array"
+        },
+        "identical": {
+          "title": "Identical",
+          "type": "boolean"
+        },
+        "lines": {
+          "title": "Lines",
+          "type": "integer"
+        },
+        "reindented": {
+          "default": false,
+          "title": "Reindented",
+          "type": "boolean"
+        },
+        "to_path": {
+          "title": "To Path",
+          "type": "string"
+        },
+        "to_range": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "To Range",
+          "type": "array"
+        }
+      },
+      "required": [
+        "from_path",
+        "from_range",
+        "to_path",
+        "to_range",
+        "lines",
+        "identical"
+      ],
+      "title": "MovedBlock",
+      "type": "object"
+    },
+    "Plan": {
+      "properties": {
+        "source": {
+          "default": "none",
+          "title": "Source",
+          "type": "string"
+        },
+        "steps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PlanStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated At"
+        }
+      },
+      "title": "Plan",
+      "type": "object"
+    },
+    "PlanFacts": {
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/StepCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "plan": {
+          "$ref": "#/$defs/Plan"
+        }
+      },
+      "required": [
+        "plan",
+        "checks"
+      ],
+      "title": "PlanFacts",
+      "type": "object"
+    },
+    "PlanStep": {
+      "properties": {
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed At"
+        },
+        "first_seen": {
+          "format": "date-time",
+          "title": "First Seen",
+          "type": "string"
+        },
+        "last_open_at": {
+          "format": "date-time",
+          "title": "Last Open At",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "$ref": "#/$defs/StepStatus",
+          "default": "pending"
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id",
+        "text",
+        "first_seen",
+        "last_open_at"
+      ],
+      "title": "PlanStep",
+      "type": "object"
+    },
+    "Ref": {
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/RefType"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "RefType": {
+      "enum": [
+        "tool_call",
+        "file",
+        "hunk",
+        "url",
+        "plan_step"
+      ],
+      "title": "RefType",
+      "type": "string"
+    },
+    "Reversibility": {
+      "enum": [
+        "reversible",
+        "irreversible",
+        "unknown",
+        "irreversible_likely"
+      ],
+      "title": "Reversibility",
+      "type": "string"
+    },
+    "RunRef": {
+      "properties": {
+        "end_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Reason"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "started_at",
+        "ended_at",
+        "end_reason",
+        "state"
+      ],
+      "title": "RunRef",
+      "type": "object"
+    },
+    "StepCheck": {
+      "properties": {
+        "commands": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "notes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "reversibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reversibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id"
+      ],
+      "title": "StepCheck",
+      "type": "object"
+    },
+    "StepStatus": {
+      "enum": [
+        "pending",
+        "in_progress",
+        "completed"
+      ],
+      "title": "StepStatus",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/AgentRef"
+    },
+    "facts": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "title": "Facts",
+      "type": "array"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileSummary"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "mix": {
+      "$ref": "#/$defs/Counts"
+    },
+    "moved": {
+      "items": {
+        "$ref": "#/$defs/MovedBlock"
+      },
+      "title": "Moved",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlanFacts"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prompt": {
+      "title": "Prompt",
+      "type": "string"
+    },
+    "run": {
+      "$ref": "#/$defs/RunRef"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tracked_from": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tracked From"
+    },
+    "tracked_mid_run": {
+      "title": "Tracked Mid Run",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "run",
+    "agent",
+    "prompt",
+    "tracked_from",
+    "tracked_mid_run",
+    "facts",
+    "files",
+    "mix",
+    "moved",
+    "plan",
+    "notes"
+  ],
+  "title": "FactsDoc",
+  "type": "object"
+}

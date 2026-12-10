@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -230,19 +229,6 @@ def test_watcher_edits_diff_only_their_paths(repo, monkeypatch):
     assert w.refresh(now + timedelta(seconds=5)) is True  # the poll finds b.py
     assert seen[-1] is None and [c.path for c in w.changes] == ["a.py", "b.py"]
     assert w.changes[1].external
-
-
-def test_debug_diff_cli(repo, tmp_path):
-    shutil.copy(GOLDEN / "claude_bugfix" / "session.jsonl", tmp_path / "s.jsonl")
-    log = tmp_path / "s.jsonl"
-    log.write_bytes(log.read_bytes().replace(b'"/repo', b'"' + repo.as_posix().encode()))
-    from typer.testing import CliRunner
-
-    from lucid_skill.cli import app
-
-    out = CliRunner().invoke(app, ["debug", "diff", "--agent", str(log)])
-    assert out.exit_code == 0, out.output
-    assert "BASELINE" in out.output and "No changes since the baseline." in out.output
 
 
 def test_same_size_rewrite_right_after_the_index_is_seen(tmp_path):

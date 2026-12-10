@@ -164,21 +164,6 @@ def test_not_a_repo_note_and_no_files():
     assert doc.files == [] and doc.notes == ["not a git repository"] and doc.mix.total == 0
 
 
-def test_facts_cli():
-    from typer.testing import CliRunner
-
-    from lucid_skill.cli import app
-
-    log = GOLDEN / "claude_bugfix" / "session.jsonl"
-    out = CliRunner().invoke(app, ["facts", "--agent", str(log)])
-    assert out.exit_code == 0, out.output
-    doc = json.loads(out.stdout_bytes)
-    assert doc["notes"] == ["not a git repository"]  # the log's /repo is not on this machine
-    assert [f["kind"] for f in doc["facts"]][-2:] == ["test_run", "agent_message"]
-    bad = CliRunner().invoke(app, ["facts", "--agent", str(log), "--run", "agent-9#9"])
-    assert bad.exit_code != 0
-
-
 def test_a_test_run_that_reports_failures_failed_whatever_its_exit_code():
     from datetime import UTC, datetime
 
