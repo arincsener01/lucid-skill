@@ -1,6 +1,5 @@
-"""Run model and the events that flow between the readers, the tracker and the UI."""
+"""Run model and the events the segmenter cuts a log into."""
 
-import asyncio
 from datetime import datetime
 from enum import StrEnum
 
@@ -41,32 +40,3 @@ class RunEvent(BaseModel):
 
 class RunEnded(BaseModel):
     run: Run
-
-
-class TrackingChanged(BaseModel):
-    agent_id: str
-    run_id: str
-    tracking: bool
-    at: datetime
-
-
-BusEvent = RunStarted | RunEvent | RunEnded | TrackingChanged
-
-
-class EventBus:
-    """Fan-out: every subscriber gets every event, in publish order."""
-
-    def __init__(self) -> None:
-        self._queues: list[asyncio.Queue] = []
-
-    def subscribe(self) -> asyncio.Queue:
-        q: asyncio.Queue = asyncio.Queue()
-        self._queues.append(q)
-        return q
-
-    def unsubscribe(self, q: asyncio.Queue) -> None:
-        self._queues.remove(q)
-
-    def publish(self, event: BusEvent) -> None:
-        for q in self._queues:
-            q.put_nowait(event)
