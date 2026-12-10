@@ -22,12 +22,13 @@ app.add_typer(schema, name="schema")
 Log = Annotated[
     Path | None,
     typer.Option(
-        help="The session log. Default: this Claude Code "
+        help="The session log. Default: this Claude Code or Codex "
         "session, else the newest Claude Code or Codex log of the current folder."
     ),
 ]
 Session = Annotated[
-    str | None, typer.Option(help="Claude Code session id. Default: $CLAUDE_CODE_SESSION_ID.")
+    str | None,
+    typer.Option(help="Session id. Default: $CODEX_THREAD_ID, else $CLAUDE_CODE_SESSION_ID."),
 ]
 RunId = Annotated[
     str | None,
@@ -45,7 +46,9 @@ Base = Annotated[
 
 def _log(log: Path | None, session: str | None) -> Path:
     try:
-        return find_log(Path.cwd(), log, session or os.environ.get("CLAUDE_CODE_SESSION_ID"))
+        # Codex first: one started from a Claude Code terminal inherits its session id too.
+        env = os.environ.get("CODEX_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+        return find_log(Path.cwd(), log, session or env)
     except LookupError as e:
         raise typer.BadParameter(str(e)) from e
 

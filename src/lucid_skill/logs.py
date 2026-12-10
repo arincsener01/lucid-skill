@@ -42,16 +42,17 @@ def latest_codex_log(cwd: str, codex_dir: Path, now: datetime) -> str | None:
 def find_log(cwd: Path, log: Path | None = None, session: str | None = None,
              now: datetime | None = None, claude_dir: Path = CLAUDE_DIR,
              codex_dir: Path = CODEX_DIR) -> Path:  # fmt: skip
-    """The session log to report on: `log` as given; else Claude Code's log of `session` (the
-    skill passes CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs);
-    else the newest Claude Code or Codex log of `cwd`. Raises LookupError when none is found."""
+    """The session log to report on: `log` as given; else the log of `session` (Claude Code's
+    CLAUDE_CODE_SESSION_ID or Codex's CODEX_THREAD_ID, which each sets for the commands it
+    runs); else the newest Claude Code or Codex log of `cwd`. Raises LookupError when none is."""
     if log:
         return log
     if session:
-        found = sorted(claude_dir.glob(f"projects/*/{session}.jsonl"))
+        found = sorted(claude_dir.glob(f"projects/*/{session}.jsonl")) + sorted(
+            codex_dir.glob(f"sessions/*/*/*/rollout-*-{session}.jsonl")
+        )
         if found:
             return found[0]
-    # shortcut: Codex sets no session id we know of; the newest rollout of this cwd is taken.
     found = [p for p in (latest_claude_log(str(cwd), claude_dir),
                          latest_codex_log(str(cwd), codex_dir, now or datetime.now()))
              if p]  # fmt: skip

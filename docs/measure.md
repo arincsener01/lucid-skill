@@ -68,9 +68,18 @@ Kalite açısından elle yapılan kısa bir karşılaştırma:
 
 - **Tek bir run ölçüldü.** Ölçüm küçük ve tek; skill yolunun maliyeti oturum ne kadar uzunsa o kadar artar. luseit'in canlı anlatımı da bir run'da genelde birkaç çağrı yapar; burada tek çağrı ölçüldü, bu yüzden luseit tarafı bir alt sınırdır.
 - **Diff bugünkü çalışma ağacına göre ölçülüyor (NAR-75 ile daraltıldı).** Ölçümden sonra eklenen `report.own_changes`, run'ın hiçbir adımının yazmadığı dosyaları rapordan çıkarıyor ve bunun için not düşüyor. Böylece run'dan önce kirli ya da izlenmeyen dosyalar ve sonraki run'ların dosyaları artık görünmüyor. İki durum kalıyor. Run'ın yazdığı bir dosyayı başka bir şey de değiştirdiyse, o dosyanın diff'i tamamıyla görünüyor. Shell komutuyla yazılan bir dosya ise son yazılma zamanına göre eşleştiriliyor. Dosya sonradan yeniden yazıldıysa (sonraki bir düzenleme ya da `git switch` ile) rapordan çıkıyor. Rapor işten hemen sonra istenince ikisi de sorun çıkarmıyor.
-- **Codex denenmedi.** Claude Code'da oturum log'u `CLAUDE_CODE_SESSION_ID` ortam değişkeniyle kesin olarak bulunuyor (doğrulandı). Codex'te klasörün en yeni log'u alınıyor.
+- **Codex'te denendi (NAR-76), aşağıdaki bölüme bakın.** Codex de çalıştırdığı komutlara `CODEX_THREAD_ID` veriyor; log artık bu kimlikle bulunuyor.
 - **Windows'ta exe engeli.** Bu makinede App Control `lucid-skill.exe` shim'ini engelliyor. Skill bu yüzden her zaman `python -m lucid_skill` ile çağırıyor. `uvx --from <repo> python -m lucid_skill` çalışıyor ve derlenmiş sayfa paketle geliyor.
 - **Arayüz henüz uyarlanmadı.** Sayfanın kendi metinleri ("luseit", "NEEDS YOU", "READ IT AS") hâlâ İngilizce ve eski adı taşıyor. Bu React tarafının işi ve bu task'ın kapsamı dışında.
+
+## Codex denemesi (NAR-76)
+
+Codex CLI 0.174.0, `codex exec`, `workspace-write` sandbox. Skill `~/.agents/skills/lucid-report/` altına kopyalandı. Demo reponun temiz bir kopyasında (`dccd946`) aynı kargo/indirim görevi verildi, ardından aynı oturumda `$lucid-report` yazıldı.
+
+- **Skill bulundu ve çağrıldı.** `$lucid-report` prompt'u log'da olduğu gibi görünüyor; `pick_run` bu çıplak çağrıyı atlayıp işin run'ını (#1) seçti. Değişen 3 dosya doğru geldi, not yok. Sayfa açıldı; 0 öğe atıldı. Rapor turu 33.8k token tuttu.
+- **Yanlış oturum seçildi (düzeltildi).** Codex, onu başlatan terminalin ortamını devralıyor. Claude Code içinden başlatılınca `CLAUDE_CODE_SESSION_ID` de geliyordu ve `facts` Claude Code oturumunu raporladı. Ajan bunu fark edip `--log` ile doğru rollout'u kendisi verdi. Düzeltme: Codex komutlarına `CODEX_THREAD_ID` veriyor (değeri rollout dosya adının sonundaki oturum kimliği, denendi); CLI önce ona, sonra `CLAUDE_CODE_SESSION_ID`'ye bakıyor ve `find_log` bu kimlikle rollout'u buluyor.
+- **uv önbelleği sandbox'ta açılamadı.** `workspace-write` sandbox'ı ev klasöründeki uv önbelleğini engelledi (`os error 5`). Ajan `UV_CACHE_DIR`'i geçici klasöre verip devam etti. Bu çözüm SKILL.md'ye yazıldı. PyPI'den `uvx` ile çalışmada da (NAR-77) aynı durum olacak.
+- **Ajanın kendi sorunu raporda.** Codex, istenen `pytest` çağrısının App Control'e takıldığını ve `python -m pytest` ile geçtiğini risk satırı olarak yazdı.
 
 ## Öneri: aşama 1 skill olmalı mı?
 

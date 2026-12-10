@@ -55,6 +55,10 @@ def test_a_codex_rollout_is_found_by_the_cwd_it_starts_with(tmp_path):
         (day / name).write_text(json.dumps(meta) + "\n")
     found = find_log(Path("/w/shop"), now=T0, claude_dir=tmp_path / "none", codex_dir=codex)
     assert found.name == "rollout-b.jsonl"
+    # by CODEX_THREAD_ID, the id at the end of the rollout's name, whatever the cwd
+    (day / "rollout-2026-01-01T00-00-00-t1.jsonl").write_text("")
+    by_id = find_log(Path("/w/none"), session="t1", claude_dir=tmp_path / "none", codex_dir=codex)
+    assert by_id.name == "rollout-2026-01-01T00-00-00-t1.jsonl"
     with pytest.raises(LookupError):
         find_log(Path("/w/none"), now=T0, claude_dir=tmp_path / "none", codex_dir=codex)
 
