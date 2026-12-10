@@ -182,3 +182,48 @@ def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
     folder = tmp_path / "lucid-report"
     assert (folder / ".gitignore").read_text() == "*\n"
     assert Path(out.stdout.strip()).parent == folder.resolve()
+
+
+# --- only the run's own changes (NAR-75) ---------------------------------------------------
+
+
+def test_only_files_a_step_of_the_run_wrote_are_its_changes(tmp_path):
+    """Dirty before the run, untracked before it, or written by a later run (what
+    `--run previous` used to show): not the run's. Its edit and a file its shell call wrote: are."""
+    from lucid_skill.git.baseline import Baseline
+    from lucid_skill.git.diff import diff
+    from lucid_skill.models import ToolCall, ToolKind
+    from lucid_skill.report import own_changes
+
+    start = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    for name in ("dirty.txt", "edited.txt"):
+        (repo / name).write_text("1\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "base", at=start - timedelta(hours=1))
+
+    def write(name: str, at: datetime) -> None:
+        (repo / name).write_text("2\n")
+        os.utime(repo / name, (at.timestamp(), at.timestamp()))
+
+    write("dirty.txt", start - timedelta(minutes=30))  # changed before the run, never by it
+    write("old-untracked.txt", start - timedelta(minutes=20))
+    write("edited.txt", start + timedelta(minutes=1))  # the run's edit
+    write("built.txt", start + timedelta(minutes=2, seconds=30))  # its shell call wrote it
+    write("later.txt", start + timedelta(hours=2))  # a later run
+    events = [
+        ToolCall(id="e1", kind=ToolKind.EDIT, paths=[str(repo / "edited.txt")],
+                 started_at=start + timedelta(minutes=1), ended_at=start + timedelta(minutes=1)),
+        ToolCall(id="s1", kind=ToolKind.SHELL, command="make",
+                 started_at=start + timedelta(minutes=2), ended_at=start + timedelta(minutes=3)),
+    ]  # fmt: skip
+    base = Baseline(sha=git(repo, "rev-parse", "HEAD"), ref="", taken_at=start,
+                    untracked=frozenset())  # fmt: skip
+    changes = diff(repo, base)
+    assert len(changes) == 5
+    own, notes = own_changes(changes, events, repo)
+    assert {c.path: c.touched_by for c in own} == {"edited.txt": ["e1"], "built.txt": ["s1"]}
+    assert notes == ["3 changed file(s) no step of this run wrote were left out"]
+    assert own_changes(own, events, repo)[1] == []  # nothing left out: no note

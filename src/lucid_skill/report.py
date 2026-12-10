@@ -73,10 +73,7 @@ def pick_run(runs: list[Run], run_id: str | None = None) -> Run:
 def base_of(root: Path, run: Run, base: str | None) -> str:
     """`base` as a commit; else the commit HEAD was at when the run started, so commits the run
     made count as its changes too. A repo with no commit before the run: the empty tree.
-    shortcut: changes are measured up to the working tree now, not the run's end: files already
-    changed before the run, every untracked file, and work done after it (a later run) all look
-    like the run's changes. Fine when the report follows the work at once; snapshot the tree at
-    each run's start and end if that misleads in practice."""
+    Files no step of the run wrote are left out afterwards (own_changes)."""
     if base:
         return git(root, "rev-parse", "--verify", f"{base}^{{commit}}").strip()
     at = run.started_at.isoformat()
@@ -106,8 +103,24 @@ def pick(log: Path, run_id: str | None = None, base: str | None = None,
     except GitError as e:
         p.notes.append(f"no file changes: {e}")
         return p
-    attribute(p.changes, events, p.root)
+    p.changes, left_out = own_changes(p.changes, events, p.root)
+    p.notes += left_out
     return p
+
+
+def own_changes(changes: list[FileChange], events: list, root: Path):
+    """The changes a step of the run wrote: an edit of the file, or a shell call running when it
+    was last written (attribute). The rest (dirty before the run, untracked, written by a later
+    run) is not the run's work and is left out, with a note.
+    shortcut: a file the run wrote and something else also changed (before or after it) shows
+    all of its diff; and a file a shell call wrote is matched by its mtime, so one rewritten
+    since (a later edit, `git switch`) is left out. Fine when the report follows the work;
+    snapshot the tree at each run's start and end if that misleads."""
+    attribute(changes, events, root)
+    own = [c for c in changes if not c.external]
+    left = len(changes) - len(own)
+    note = f"{left} changed file(s) no step of this run wrote were left out"
+    return own, [note] if left else []
 
 
 def facts_of(p: Picked) -> FactsDoc:
