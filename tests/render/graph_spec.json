@@ -1,0 +1,23 @@
+{
+  "narrative": {"text": "The discount rules moved out of the inventory total into their own pricing module, which the total now calls. All 5 tests pass.", "refs": ["f6", "f7", "f11"]},
+  "why": {"text": "The discount rules were mixed into the inventory total.", "refs": ["f1"]},
+  "block": {
+    "type": "graph",
+    "direction": "LR",
+    "groups": [
+      {"id": "before", "title": "Before"},
+      {"id": "after", "title": "After"}
+    ],
+    "nodes": [
+      {"id": "old-total", "title": "Inventory.total_value: discounts inline", "kind": "changed", "group": "before", "refs": ["f3"], "files": ["src/shelf/inventory.py"]},
+      {"id": "total", "title": "Inventory.total_value", "kind": "changed", "group": "after", "refs": ["f7"], "files": ["src/shelf/inventory.py"]},
+      {"id": "pricing", "title": "pricing.unit_price", "kind": "new", "group": "after", "refs": ["f6"], "files": ["src/shelf/pricing.py"]},
+      {"id": "tests", "title": "Inventory tests", "kind": "same", "group": "after", "refs": ["f9", "f11"], "files": ["tests/test_inventory.py"]}
+    ],
+    "edges": [
+      {"source": "total", "target": "pricing", "label": "calls", "refs": ["f7"]},
+      {"source": "tests", "target": "total", "label": "checks", "style": "dashed", "refs": ["f9"]},
+      {"source": "old-total", "target": "pricing", "label": "38 lines moved into", "style": "dashed", "refs": ["f6"]}
+    ]
+  }
+}

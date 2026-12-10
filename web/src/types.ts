@@ -1,0 +1,85 @@
+// What /api/runs/<id> sends: one run as the page draws it (src/luseit/web/page.py).
+
+export interface RunRow {
+  id: string;
+  title: string;
+  active: boolean;
+  started_at: string;
+  ended_at: string | null;
+  followed: boolean;
+  status: string | null;
+}
+
+export interface FileDiff {
+  path: string;
+  lines: [string, string][]; // (" " | "+" | "-", text); a hunk header comes as " "
+  cut: number;
+}
+
+// A picture as data (src/luseit/web/drawing.py). view: what a part opens; null: nothing.
+export interface Box {
+  id: string;
+  title: string;
+  tag: string;
+  kind: "new" | "changed" | "same" | "cause" | "fix" | "proof" | "plain";
+  shape: "box" | "rounded" | "decision";
+  group: string | null;
+  view: string | null;
+}
+export interface Boxes {
+  type: "graph";
+  direction: "TD" | "LR";
+  nodes: Box[];
+  edges: { source: string; target: string; label: string; dashed: boolean }[];
+  groups: { id: string; title: string; parent: string | null }[];
+}
+export interface Sequence {
+  type: "sequence";
+  parts: { title: string; view: string | null }[];
+  calls: { from: number; to: number; title: string; reply: boolean; view: string | null }[];
+}
+
+interface Base {
+  title: string;
+  takeaway: string;
+  refs?: string[];
+  next?: [string, string][]; // label, view id
+}
+
+export type View = Base &
+  (
+    | { kind: "diagram"; drawing: Boxes | Sequence; illustration: string } // illustration: what no fact backs
+    | { kind: "diff"; file: string; binary: boolean }
+    | { kind: "test"; passed: boolean }
+    | { kind: "where"; files: { path: string; gist: string; stat: string; view: string }[] }
+    | { kind: "claims"; rows: { said: string; tone: "ok" | "bad" | "open" | "unsaid"; ev: string }[] }
+    | { kind: "impact"; rows: { area: string; text: string }[] }
+    | { kind: "brief"; tiles: [string, string, string, string | null][] }
+    | {
+        kind: "decision";
+        question: string;
+        context: string[];
+        options: { label: string; effect: string; instr: string }[];
+      }
+  );
+
+export interface RunPage {
+  agent: string;
+  harness: string;
+  run: RunRow;
+  duration: string;
+  headline: string;
+  summary: string;
+  marks: { text: string; kind: "underline" | "circle" | "strike" | "bracket"; view: string }[]; // phrases of the headline, the summary or a view
+  status: string | null;
+  status_text: string;
+  needs: { text: string; view: string }[];
+  report: { hold: number; wrong: number; open: number; unsaid: number } | null;
+  checking: boolean;
+  plan: { source: string; steps: { text: string; done: boolean; note: string; view: string | null }[] } | null;
+  picture: string | null;
+  lenses: [string, string][];
+  views: Record<string, View>;
+  facts: Record<string, [string, string]>; // id -> kind, summary
+  links: { kind: string; ref: string; url: string }[];
+}

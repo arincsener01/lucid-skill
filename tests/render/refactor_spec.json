@@ -1,0 +1,21 @@
+{
+  "narrative": {"text": "The discount rules moved out of the inventory total into their own pricing module, and totals now round to cents. All 5 tests pass.", "refs": ["f6", "f7", "f11"]},
+  "impact": [
+    {"area": "users", "text": "Totals are rounded to 2 decimals, which you asked for.", "refs": ["f7"]},
+    {"area": "api", "text": "A new function, unit_price(book, member), is available in shelf.pricing.", "refs": ["f6"]}
+  ],
+  "flags": [
+    {"kind": "out_of_scope", "text": "Outside scope: tests/test_inventory.py gained a rounding test you did not ask for.", "refs": ["f9"]}
+  ],
+  "block": {
+    "type": "before_after",
+    "before": [
+      {"id": "old-total", "title": "Inventory.total_value", "sub": "discounts worked out inline", "kind": "changed", "refs": ["f3"], "files": ["src/shelf/inventory.py"]}
+    ],
+    "after": [
+      {"id": "pricing", "title": "pricing.unit_price", "sub": "member and bulk discounts", "kind": "new", "refs": ["f6"], "files": ["src/shelf/pricing.py"]},
+      {"id": "total", "title": "Inventory.total_value", "sub": "calls unit_price, rounds", "kind": "changed", "refs": ["f7"], "files": ["src/shelf/inventory.py"]},
+      {"id": "tests", "title": "Inventory tests", "sub": "one rounding test added", "kind": "same", "refs": ["f9", "f11"], "files": ["tests/test_inventory.py"]}
+    ]
+  }
+}

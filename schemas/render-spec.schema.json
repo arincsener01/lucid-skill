@@ -1,0 +1,907 @@
+{
+  "$defs": {
+    "BeforeAfter": {
+      "description": "A refactor: the shape before and after.",
+      "properties": {
+        "after": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "After",
+          "type": "array"
+        },
+        "before": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Before",
+          "type": "array"
+        },
+        "type": {
+          "const": "before_after",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "before",
+        "after"
+      ],
+      "title": "BeforeAfter",
+      "type": "object"
+    },
+    "Call": {
+      "description": "One message of a sequence: who asks whom for what. A reply is drawn dashed.",
+      "properties": {
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "receiver": {
+          "title": "Receiver",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "reply": {
+          "default": false,
+          "title": "Reply",
+          "type": "boolean"
+        },
+        "sender": {
+          "title": "Sender",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "sender",
+        "receiver",
+        "refs"
+      ],
+      "title": "Call",
+      "type": "object"
+    },
+    "Chain": {
+      "description": "A bug fix: cause \u2192 fix \u2192 proof.",
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "type": {
+          "const": "chain",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "steps"
+      ],
+      "title": "Chain",
+      "type": "object"
+    },
+    "Edge": {
+      "description": "How one part relates to another: calls, checks, moved into. Backed by facts.",
+      "properties": {
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "style": {
+          "default": "solid",
+          "enum": [
+            "solid",
+            "dashed"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "refs"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "Flag": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "out_of_scope",
+            "unverified_assumption",
+            "irreversible",
+            "plan_mismatch",
+            "false_claim"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "refs"
+      ],
+      "title": "Flag",
+      "type": "object"
+    },
+    "Graph": {
+      "description": "Parts and how they relate, when the relations are what the reader needs.",
+      "properties": {
+        "direction": {
+          "default": "TD",
+          "enum": [
+            "TD",
+            "LR"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "edges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "groups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/GraphNode"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "type": {
+          "const": "graph",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "nodes"
+      ],
+      "title": "Graph",
+      "type": "object"
+    },
+    "GraphNode": {
+      "description": "A part of the code in a graph. `plain` when it is neither new nor changed.",
+      "properties": {
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "plain",
+          "enum": [
+            "new",
+            "changed",
+            "same",
+            "cause",
+            "fix",
+            "proof",
+            "plain"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "shape": {
+          "default": "box",
+          "enum": [
+            "box",
+            "rounded",
+            "decision"
+          ],
+          "title": "Shape",
+          "type": "string"
+        },
+        "sub": {
+          "default": "",
+          "title": "Sub",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "refs"
+      ],
+      "title": "GraphNode",
+      "type": "object"
+    },
+    "Group": {
+      "description": "A frame around nodes (BEFORE / AFTER, a module); inside at most one other group.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "ImpactLine": {
+      "properties": {
+        "area": {
+          "enum": [
+            "users",
+            "api",
+            "data",
+            "ops",
+            "risk"
+          ],
+          "title": "Area",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "area",
+        "text",
+        "refs"
+      ],
+      "title": "ImpactLine",
+      "type": "object"
+    },
+    "Mark": {
+      "description": "A phrase of the page's text drawn by hand, one meaning per kind: underline =\nproof, circle = look at this, strike = not true, bracket = never said. (\"box\" = needs you\ncomes from the flags, never from here.) Its view is chosen from its refs by the page.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "underline",
+            "circle",
+            "strike",
+            "bracket"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "kind",
+        "refs"
+      ],
+      "title": "Mark",
+      "type": "object"
+    },
+    "NoPicture": {
+      "description": "The narrator's choice: this change reads better as text. Not the same as no block\nyet (null), where the last picture stays.",
+      "properties": {
+        "type": {
+          "const": "none",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "NoPicture",
+      "type": "object"
+    },
+    "Node": {
+      "properties": {
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "new",
+            "changed",
+            "same",
+            "cause",
+            "fix",
+            "proof"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "sub": {
+          "default": "",
+          "title": "Sub",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "refs"
+      ],
+      "title": "Node",
+      "type": "object"
+    },
+    "Row": {
+      "properties": {
+        "cells": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cells",
+          "type": "array"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cells",
+        "refs"
+      ],
+      "title": "Row",
+      "type": "object"
+    },
+    "Sentence": {
+      "properties": {
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "refs"
+      ],
+      "title": "Sentence",
+      "type": "object"
+    },
+    "Sequence": {
+      "description": "A feature that adds a request path: the parts that talk, and what they say, in order.\nRead from the agent's edits, not from a run of the code.",
+      "properties": {
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/Call"
+          },
+          "title": "Messages",
+          "type": "array"
+        },
+        "participants": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Participants",
+          "type": "array"
+        },
+        "type": {
+          "const": "sequence",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "participants",
+        "messages"
+      ],
+      "title": "Sequence",
+      "type": "object"
+    },
+    "Source": {
+      "properties": {
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "stance": {
+          "enum": [
+            "supports",
+            "limits",
+            "contradicts"
+          ],
+          "title": "Stance",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "title",
+        "stance",
+        "refs"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "Sources": {
+      "description": "Research or a fact check: what each source says, and the verdict.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "type": {
+          "const": "sources",
+          "title": "Type",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "type",
+        "items",
+        "verdict"
+      ],
+      "title": "Sources",
+      "type": "object"
+    },
+    "Table": {
+      "description": "A dependency upgrade or a config change: before and after side by side.",
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "type": {
+          "const": "table",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "columns",
+        "rows"
+      ],
+      "title": "Table",
+      "type": "object"
+    },
+    "Timeline": {
+      "description": "A long operation or a migration: its steps in time.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/TimelineItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "type": {
+          "const": "timeline",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "title": "Timeline",
+      "type": "object"
+    },
+    "TimelineItem": {
+      "properties": {
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "sub": {
+          "default": "",
+          "title": "Sub",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "refs"
+      ],
+      "title": "TimelineItem",
+      "type": "object"
+    },
+    "Tree": {
+      "description": "A multi-file feature: the changed files by folder.",
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/TreeNode"
+        },
+        "type": {
+          "const": "tree",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "root"
+      ],
+      "title": "Tree",
+      "type": "object"
+    },
+    "TreeNode": {
+      "description": "A folder (children) or a file (no children). A file needs fact refs or a changed file.",
+      "properties": {
+        "badges": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Badges",
+          "type": "object"
+        },
+        "children": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TreeNode"
+          },
+          "title": "Children",
+          "type": "array"
+        },
+        "files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "TreeNode",
+      "type": "object"
+    },
+    "Verdict": {
+      "properties": {
+        "label": {
+          "enum": [
+            "true",
+            "false",
+            "conditionally_true",
+            "unknown"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "text",
+        "refs"
+      ],
+      "title": "Verdict",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "block": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "before_after": "#/$defs/BeforeAfter",
+              "chain": "#/$defs/Chain",
+              "graph": "#/$defs/Graph",
+              "none": "#/$defs/NoPicture",
+              "sequence": "#/$defs/Sequence",
+              "sources": "#/$defs/Sources",
+              "table": "#/$defs/Table",
+              "timeline": "#/$defs/Timeline",
+              "tree": "#/$defs/Tree"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/BeforeAfter"
+            },
+            {
+              "$ref": "#/$defs/Chain"
+            },
+            {
+              "$ref": "#/$defs/Sources"
+            },
+            {
+              "$ref": "#/$defs/Tree"
+            },
+            {
+              "$ref": "#/$defs/Table"
+            },
+            {
+              "$ref": "#/$defs/Timeline"
+            },
+            {
+              "$ref": "#/$defs/Sequence"
+            },
+            {
+              "$ref": "#/$defs/Graph"
+            },
+            {
+              "$ref": "#/$defs/NoPicture"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Block"
+    },
+    "flags": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Flag"
+      },
+      "title": "Flags",
+      "type": "array"
+    },
+    "impact": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ImpactLine"
+      },
+      "title": "Impact",
+      "type": "array"
+    },
+    "language": {
+      "default": "",
+      "title": "Language",
+      "type": "string"
+    },
+    "marks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Mark"
+      },
+      "title": "Marks",
+      "type": "array"
+    },
+    "narrative": {
+      "$ref": "#/$defs/Sentence"
+    },
+    "tracked_mid_run": {
+      "default": false,
+      "title": "Tracked Mid Run",
+      "type": "boolean"
+    },
+    "why": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sentence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "wish": {
+      "default": "",
+      "title": "Wish",
+      "type": "string"
+    }
+  },
+  "required": [
+    "narrative"
+  ],
+  "title": "RenderSpec",
+  "type": "object"
+}

@@ -1,0 +1,133 @@
+"""lucid-skill: `facts` for the agent to read, `report` to turn its spec into one HTML file."""
+
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from lucid_skill.facts.models import FactsDoc
+from lucid_skill.logs import find_log
+from lucid_skill.render.spec import RenderSpec
+from lucid_skill.report import agent_input, facts_of, file_name, pick, render
+
+HELP = "Turn a coding agent's finished run into one page a person can follow."
+app = typer.Typer(no_args_is_help=True, add_completion=False, help=HELP)
+schema = typer.Typer(no_args_is_help=True, help="JSON schemas of lucid-skill's inputs and outputs.")
+app.add_typer(schema, name="schema")
+
+Log = Annotated[
+    Path | None,
+    typer.Option(
+        help="The session log. Default: this Claude Code "
+        "session, else the newest Claude Code or Codex log of the current folder."
+    ),
+]
+Session = Annotated[
+    str | None, typer.Option(help="Claude Code session id. Default: $CLAUDE_CODE_SESSION_ID.")
+]
+RunId = Annotated[
+    str | None,
+    typer.Option(
+        "--run",
+        help="Run id, or 'previous'. Default: the last run, or the one before a bare skill call.",
+    ),
+]
+Base = Annotated[
+    str | None,
+    typer.Option(help="Commit to measure changes from. Default: HEAD at the run's start."),
+]
+# fmt: skip
+
+
+def _log(log: Path | None, session: str | None) -> Path:
+    try:
+        return find_log(Path.cwd(), log, session or os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    except LookupError as e:
+        raise typer.BadParameter(str(e)) from e
+
+
+def _pick(log: Path, run: str | None, base: str | None, until: datetime | None = None):
+    try:
+        return pick(log, run, base, until)
+    except LookupError as e:
+        raise typer.BadParameter(str(e)) from e
+
+
+@app.command()
+def facts(
+    log: Log = None, session: Session = None, run: RunId = None, base: Base = None,
+    out: Annotated[Path | None, typer.Option(help="Write here instead of stdout.")] = None,
+) -> None:  # fmt: skip
+    """The run's facts, short, for the agent to write its spec from."""
+    p = _pick(_log(log, session), run, base)
+    text = json.dumps(agent_input(p, facts_of(p)), ensure_ascii=False, indent=1) + "\n"
+    if out:
+        out.write_bytes(text.encode())
+        typer.echo(str(out))
+    else:
+        _write_bytes(text)
+
+
+@app.command()
+def report(
+    spec: Annotated[Path | None, typer.Option(help="The spec the agent wrote. "
+                                              "None: a page of the facts alone.")] = None,
+    facts: Annotated[Path | None, typer.Option(help="The `facts` output: "
+                                               "report on the same run and base.")] = None,
+    log: Log = None, session: Session = None, run: RunId = None, base: Base = None,
+    out: Annotated[Path | None, typer.Option(help="The HTML file. "
+                                             "Default: ./lucid-report/<run>.html")] = None,
+    keep_spec: Annotated[bool, typer.Option(help="Keep a copy of the spec next to it.")] = False,
+) -> None:  # fmt: skip
+    """Validate the spec against the run's facts and write the run as one HTML file."""
+    until = None
+    if facts:
+        saved = json.loads(facts.read_text(encoding="utf-8"))["lucid"]
+        log, run, base = Path(saved["log"]), saved["run"], saved["base"]
+        until = datetime.fromisoformat(saved["until"]) if saved["until"] else None
+    p = _pick(_log(log, session), run, base, until)
+    raw = json.loads(spec.read_text(encoding="utf-8")) if spec else None
+    html, dropped, fell_back = render(p, raw)
+    for d in dropped:  # the agent reads these and may fix its spec once
+        typer.echo(f"dropped {d.path}: {d.reason}", err=True)
+    if fell_back:
+        typer.echo("no valid narrative: the page shows the facts alone", err=True)
+    target = out or Path("lucid-report") / file_name(p.run)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not out:  # git ignores the folder: old reports must not show as a later run's changes
+        (target.parent / ".gitignore").write_text("*\n")
+    target.write_bytes(html.encode())
+    if keep_spec and spec:
+        target.with_suffix(".spec.json").write_bytes(spec.read_bytes())
+    typer.echo(str(target.resolve()))
+
+
+@schema.command("render")
+def schema_render() -> None:
+    """The JSON schema of the spec the agent writes (schemas/render-spec.schema.json)."""
+    _write_bytes(render_schema())
+
+
+@schema.command("facts")
+def schema_facts() -> None:
+    """The JSON schema of the full facts document."""
+    _write_bytes(facts_schema())
+
+
+def render_schema() -> str:
+    return json.dumps(RenderSpec.model_json_schema(), indent=2, sort_keys=True) + "\n"
+
+
+def facts_schema() -> str:
+    return json.dumps(FactsDoc.model_json_schema(), indent=2, sort_keys=True) + "\n"
+
+
+def _write_bytes(text: str) -> None:
+    # Bytes, not text: Windows would turn \n into \r\n and break byte-identical output.
+    sys.stdout.flush()
+    sys.stdout.buffer.write(text.encode())
+    sys.stdout.buffer.flush()

@@ -1,0 +1,51 @@
+[project]
+name = "lucid-skill"
+dynamic = ["version"]  # from the git tag (hatch-vcs)
+description = "A skill that turns a coding agent's finished run into one page a person can follow."
+readme = "README.md"
+authors = [
+    { name = "Arınç", email = "senerar-nc@windowslive.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.3",
+    "typer>=0.28.0",
+]
+
+[project.scripts]
+lucid-skill = "lucid_skill.cli:app"
+
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.5"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"  # a copy without git history
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/lucid_skill/_version.py"  # the version and commit, for `lucid-skill --version`
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lucid_skill"]  # static/ (the built page) ships with it
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.26.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "benchmark: timing checks (deselect with -m \"not benchmark\")",
+]

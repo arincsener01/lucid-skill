@@ -1,0 +1,16 @@
+{
+  "narrative": {"text": "The agent looked up how to validate ISBN-13 numbers and changed no code. It points to a maintained library over a hand-written check.", "refs": ["f4", "f5", "f9"]},
+  "impact": [
+    {"area": "ops", "text": "Nothing ships: this run only read the project and searched the web.", "refs": ["f2", "f3"]}
+  ],
+  "flags": [],
+  "block": {
+    "type": "sources",
+    "items": [
+      {"title": "isbnlib on PyPI", "stance": "supports", "refs": ["f4"]},
+      {"title": "isbnlib2 on PyPI", "stance": "limits", "refs": ["f5", "f6"]},
+      {"title": "ISBN International: check digit", "stance": "supports", "refs": ["f7", "f8"]}
+    ],
+    "verdict": {"label": "conditionally_true", "text": "A library is the safer choice, as long as it is still maintained.", "refs": ["f9"]}
+  }
+}

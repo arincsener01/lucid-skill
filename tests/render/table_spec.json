@@ -1,0 +1,15 @@
+{
+  "narrative": {"text": "Inventory can now list the books that are running low. A new test covers it and all 7 tests pass.", "refs": ["f4", "f5"]},
+  "impact": [
+    {"area": "api", "text": "Inventory.low_stock(threshold=3) returns books with 3 or fewer copies.", "refs": ["f4"]}
+  ],
+  "flags": [],
+  "block": {
+    "type": "table",
+    "columns": ["what", "before", "after"],
+    "rows": [
+      {"cells": ["Inventory.low_stock", "missing", "returns books at or under the threshold"], "refs": ["f4"]},
+      {"cells": ["tests", "6 passed", "7 passed"], "refs": ["f5"]}
+    ]
+  }
+}

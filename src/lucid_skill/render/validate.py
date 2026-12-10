@@ -1,0 +1,377 @@
+"""Nothing is drawn without evidence. Whatever the narrator returns, only items whose refs
+point at existing facts (and whose files really changed) reach the screen; the rest is
+dropped with a reason. An invalid narrative sends the whole spec to the fallback view.
+
+Facts come as the facts.json dict (luseit facts), or the stable part of it
+(expected_facts.json): only fact ids, URLs and file paths are read here.
+"""
+
+import re
+
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from lucid_skill.render.fallback import fallback, proof_runs
+from lucid_skill.render.spec import (
+    Block,
+    Flag,
+    ImpactLine,
+    Mark,
+    RenderSpec,
+    Sentence,
+    TreeNode,
+    language_code,
+)
+
+MAX_SENTENCES, MAX_CHARS = 3, 360
+MAX_IMPACT, MAX_FLAGS = 4, 3
+MAX_MARKS = 2  # more and the page gets busy
+MAX_NODES = 5  # a big change is grouped by purpose, not by file; opening a node shows the rest
+MAX_PARTICIPANTS, MAX_CALLS = 4, 8  # a sequence that still fits a terminal
+MAX_GRAPH_NODES, MAX_EDGES, MAX_DEPTH = 8, 12, 2  # a graph that still reads in a terminal
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+BLOCK = TypeAdapter(Block)
+
+
+class Dropped(BaseModel):
+    path: str  # where in the spec: "impact[2]", "block.steps[1]"
+    reason: str
+
+
+class Validated(BaseModel):
+    spec: RenderSpec
+    dropped: list[Dropped]
+    fallback: bool  # the narrative was invalid: this is the fallback view
+    wish: str = ""  # taken out of the spec: logged, never shown
+
+
+class Evidence:
+    def __init__(self, facts: dict):
+        self.ids = {f["id"] for f in facts.get("facts", [])}
+        self.proof = proof_runs(facts)  # what an underline may rest on
+        self.files = {
+            p for f in facts.get("files", []) for p in (f["path"], f.get("old_path")) if p
+        }
+        self.urls = {
+            r["id"] for f in facts.get("facts", []) for r in f.get("refs", []) if r["type"] == "url"
+        } | {f.get("data", {}).get("url") for f in facts.get("facts", [])} - {None}
+        self.fact_files = {  # fact id -> the changed files it touched
+            f["id"]: {r["id"] for r in f.get("refs", []) if r["type"] == "file"} & self.files
+            for f in facts.get("facts", [])
+        }
+
+    def reach_files(self, refs: list[str]) -> bool:
+        return any(self.fact_files.get(r) for r in refs)
+
+
+def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
+    ev, dropped = Evidence(facts), []
+    wish = str(raw.get("wish") or "").strip().strip("\"'").strip()[:200]  # '""' is no wish
+
+    def drop(path: str, reason: str) -> None:
+        dropped.append(Dropped(path=path, reason=reason))
+
+    narrative = _narrative(raw.get("narrative"), ev, drop)
+    if narrative is None:
+        return Validated(spec=fallback(facts, language), dropped=dropped, fallback=True, wish=wish)
+
+    impact = _items(raw.get("impact"), ImpactLine, "impact", MAX_IMPACT, ev, drop)
+    flags = _items(raw.get("flags"), Flag, "flags", MAX_FLAGS, ev, drop)
+    block = _block(raw.get("block"), ev, drop, MAX_NODES)
+    why = _why(raw.get("why"), block, ev, drop)
+    spec = RenderSpec(
+        narrative=narrative,
+        why=why,
+        impact=impact,
+        flags=flags,
+        block=block,
+        marks=_marks(raw.get("marks"), narrative, why, impact, flags, ev, drop),
+        tracked_mid_run=bool(facts.get("tracked_mid_run")),  # from the facts, not the model
+        language=language_code(raw.get("language")),
+    )
+    return Validated(spec=spec, dropped=dropped, fallback=False, wish=wish)
+
+
+def _narrative(raw, ev: Evidence, drop) -> Sentence | None:
+    try:
+        s = Sentence.model_validate(raw)
+    except ValidationError as e:
+        drop("narrative", f"invalid: {_err(e)}")
+        return None
+    if reason := _refs_problem(s.refs, ev):
+        drop("narrative", reason)
+        return None
+    sentences = SENTENCE_END.split(s.text.strip())
+    if len(sentences) > MAX_SENTENCES:
+        s.text = " ".join(sentences[:MAX_SENTENCES])
+        cut = " ".join(sentences[MAX_SENTENCES:])
+        drop("narrative", f"cut to {MAX_SENTENCES} sentences: {cut!r}")
+    if len(s.text) > MAX_CHARS:
+        drop("narrative", f"{len(s.text)} characters, limit {MAX_CHARS}")
+        return None
+    if not s.text:
+        drop("narrative", "empty")
+        return None
+    return s
+
+
+def _why(raw, block, ev: Evidence, drop) -> Sentence | None:
+    if raw is None:
+        return None
+    try:
+        s = Sentence.model_validate(raw)
+    except ValidationError as e:
+        drop("why", f"invalid: {_err(e)}")
+        return None
+    reason = _refs_problem(s.refs, ev)
+    if not reason and block is not None and block.type == "chain":
+        reason = "a chain's cause box says why"
+    if not reason and not s.text.strip():
+        reason = "empty"
+    if reason:
+        drop("why", reason)
+        return None
+    return s
+
+
+def same_words(a: str, b: str) -> bool:
+    """The whole text, whatever its case and punctuation. Never a part of it: "tests fail" is
+    in "No tests fail" and means the opposite."""
+    words = re.findall(r"\w+", a.casefold())
+    return bool(words) and words == re.findall(r"\w+", b.casefold())
+
+
+def _marks(raw, narrative, why, impact, flags, ev: Evidence, drop) -> list[Mark]:
+    """Marks on phrases one sentence of the page's text really holds, backed by facts; an
+    underline (proof) only on a run that passed, a bracket (never said) only on an assumption
+    flag. A strike waits for the claims: the page checks it (web/page.py)."""
+    texts = SENTENCE_END.split(narrative.text)  # the page splits it into headline and summary
+    texts += [why.text] if why else []
+    texts += [m.text for m in impact] + [f.text for f in flags if f.kind == "out_of_scope"]
+    unsaid = [f.text for f in flags if f.kind == "unverified_assumption"]
+    kept: list[Mark] = []
+    for i, item in enumerate(raw or []):
+        path = f"marks[{i}]"
+        try:
+            m = Mark.model_validate(item)
+        except ValidationError as e:
+            drop(path, f"invalid: {_err(e)}")
+            continue
+        reason = _refs_problem(m.refs, ev)
+        if not reason and (not m.text.strip() or not any(m.text in t for t in texts)):
+            reason = "no sentence on the page holds this phrase"
+        if not reason and m.kind == "underline" and not ev.proof & set(m.refs):
+            reason = "an underline is proof: it needs a test or build run that still passes"
+        if not reason and m.kind == "bracket" and not any(same_words(m.text, t) for t in unsaid):
+            reason = "a bracket needs an unverified_assumption flag in the same words"
+        if not reason and len(kept) >= MAX_MARKS:
+            reason = f"over the limit of {MAX_MARKS}"
+        if reason:
+            drop(path, reason)
+        else:
+            kept.append(m)
+    return kept
+
+
+def _items(raw, model, name: str, limit: int, ev: Evidence, drop) -> list:
+    kept = []
+    for i, item in enumerate(raw or []):
+        path = f"{name}[{i}]"
+        try:
+            obj = model.model_validate(item)
+        except ValidationError as e:
+            drop(path, f"invalid: {_err(e)}")
+            continue
+        if reason := _refs_problem(obj.refs, ev):
+            drop(path, reason)
+        elif len(kept) >= limit:
+            drop(path, f"over the limit of {limit}")
+        else:
+            kept.append(obj)
+    return kept
+
+
+def _block(raw, ev: Evidence, drop, max_nodes: int):
+    if raw is None:
+        return None
+    try:
+        block = BLOCK.validate_python(raw)
+    except ValidationError as e:
+        drop("block", f"invalid: {_err(e)}")
+        return None
+    limit = {"sequence": MAX_CALLS, "graph": MAX_GRAPH_NODES}.get(block.type, max_nodes)
+    budget = [limit]
+
+    def keep(items: list, path: str, width: int | None = None, grouped: bool = False,
+             check=None) -> list:  # fmt: skip
+        out = []
+        for i, node in enumerate(items):
+            here = f"{path}[{i}]"
+            reason = (check(node) if check else None) or _refs_problem(node.refs, ev)
+            reason = reason or _files_problem(getattr(node, "files", []), ev)
+            if not reason and grouped and not (node.files or ev.reach_files(node.refs)):
+                reason = "a group needs its files: enter on it must reach them"
+            if not reason and (url := _url_problem(getattr(node, "url", None), ev)):
+                drop(f"{here}.url", url)  # the source is backed; only its link is not
+                node = node.model_copy(update={"url": None})
+            if width is not None and len(node.cells) != width:
+                reason = f"{len(node.cells)} cells for {width} columns"
+            if reason:
+                drop(here, reason)
+            elif budget[0] <= 0:
+                drop(here, f"over the limit of {limit} per block")
+            else:
+                budget[0] -= 1
+                out.append(node)
+        return out
+
+    t = block.type
+    if t == "none":
+        return block
+    if t == "sequence":
+        if len(block.participants) > MAX_PARTICIPANTS:
+            drop("block", f"{len(block.participants)} participants, limit {MAX_PARTICIPANTS}")
+            return None
+        parts = set(block.participants)
+
+        def between(m) -> str | None:
+            ok = {m.sender, m.receiver} <= parts and m.sender != m.receiver
+            return None if ok else f"{m.sender} → {m.receiver}: not two participants"
+
+        # Every arrow must reach a file the agent changed: the flow is read from its edits.
+        block.messages = keep(block.messages, "block.messages", grouped=True, check=between)
+        empty = not block.messages
+    elif t == "graph":
+        empty = not _graph(block, keep, ev, drop)
+    elif t == "before_after":
+        block.before, block.after = (
+            keep(block.before, "block.before", grouped=True),
+            keep(block.after, "block.after", grouped=True),
+        )
+        empty = not (block.before or block.after)
+    elif t == "chain":
+        block.steps = keep(block.steps, "block.steps")
+        empty = not block.steps
+    elif t == "sources":
+        if reason := _refs_problem(block.verdict.refs, ev):
+            drop("block.verdict", reason)
+            drop("block", "a sources block needs its verdict")
+            return None
+        block.items = keep(block.items, "block.items")
+        empty = not block.items
+    elif t == "table":
+        block.rows = keep(block.rows, "block.rows", width=len(block.columns))
+        empty = not block.rows
+    elif t == "timeline":
+        block.items = keep(block.items, "block.items")
+        empty = not block.items
+    else:  # tree
+        block.root = _tree(block.root, "block.root", ev, drop, budget, max_nodes)
+        empty = block.root is None
+    if empty:
+        drop("block", "nothing left after dropping")
+        return None
+    return block
+
+
+def _graph(block, keep, ev: Evidence, drop) -> bool:
+    """Nodes as any box; then groups that hold together; then edges between kept nodes.
+    False when no node is left."""
+    seen: set[str] = set()
+
+    def once(node) -> str | None:
+        if node.id in seen:
+            return f"a second node with id {node.id}"
+        seen.add(node.id)
+        return None
+
+    block.nodes = keep(block.nodes, "block.nodes", check=once)
+    groups = {g.id: g for g in block.groups}
+    kept: list = []
+    for i, g in enumerate(block.groups):
+        depth, up, chain = 1, g.parent, {g.id}
+        while up is not None and up in groups and up not in chain:
+            chain.add(up)
+            depth, up = depth + 1, groups[up].parent
+        if up is not None:  # a parent that does not exist, or a loop
+            reason = "its parent group loops back to it" if up in chain else f"no group {up}"
+        elif depth > MAX_DEPTH:
+            reason = f"{depth} levels of groups, limit {MAX_DEPTH}"
+        else:
+            kept.append(g)
+            continue
+        drop(f"block.groups[{i}]", reason)
+    ids = {g.id for g in kept}
+    block.groups = [g for g in kept if g.parent is None or g.parent in ids]
+    ids = {g.id for g in block.groups}
+    for i, n in enumerate(block.nodes):
+        if n.group is not None and n.group not in ids:
+            drop(f"block.nodes[{i}].group", f"no group {n.group}")
+            n.group = None
+    nodes, edges, pairs = {n.id for n in block.nodes}, [], set()
+    for i, e in enumerate(block.edges):
+        here = f"block.edges[{i}]"
+        missing = [x for x in (e.source, e.target) if x not in nodes]
+        if missing:
+            reason = f"no node {', '.join(missing)}"
+        elif e.source == e.target:
+            reason = "an edge from a node to itself"
+        elif (e.source, e.target, e.label) in pairs:
+            reason = "the same edge twice"
+        else:
+            reason = _refs_problem(e.refs, ev)
+        if reason is None and len(edges) >= MAX_EDGES:
+            reason = f"over the limit of {MAX_EDGES} edges"
+        if reason:
+            drop(here, reason)
+        else:
+            pairs.add((e.source, e.target, e.label))
+            edges.append(e)
+    block.edges = edges
+    return bool(block.nodes)
+
+
+def _tree(
+    node: TreeNode, path: str, ev: Evidence, drop, budget: list[int], max_nodes: int
+) -> TreeNode | None:
+    """A folder keeps the children that survive; a file needs fact refs or a changed file."""
+    if node.children:
+        kids = [
+            k
+            for i, c in enumerate(node.children)
+            if (k := _tree(c, f"{path}.children[{i}]", ev, drop, budget, max_nodes)) is not None
+        ]
+        node.children = kids
+        return node if kids else None
+    problem = (_refs_problem(node.refs, ev) if node.refs else None) or _files_problem(
+        node.files, ev
+    )
+    if problem or not (node.refs or node.files):
+        drop(path, problem or "a file node needs fact refs or a changed file")
+        return None
+    if budget[0] <= 0:
+        drop(path, f"over the limit of {max_nodes} per block")
+        return None
+    budget[0] -= 1
+    return node
+
+
+def _refs_problem(refs: list[str], ev: Evidence) -> str | None:
+    if not refs:
+        return "no refs: nothing backs it"
+    unknown = [r for r in refs if r not in ev.ids]
+    return f"unknown fact id {', '.join(unknown)}" if unknown else None
+
+
+def _files_problem(files: list[str], ev: Evidence) -> str | None:
+    unchanged = [f for f in files if f not in ev.files]
+    return f"file {', '.join(unchanged)} did not change in this run" if unchanged else None
+
+
+def _url_problem(url: str | None, ev: Evidence) -> str | None:
+    return f"url {url} was not fetched in this run" if url and url not in ev.urls else None
+
+
+def _err(e: ValidationError) -> str:
+    first = e.errors()[0]
+    where = ".".join(str(p) for p in first["loc"])
+    return f"{where}: {first['msg']}" if where else first["msg"]
