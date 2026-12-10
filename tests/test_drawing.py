@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
-from lucid_skill.render.spec import Block, RenderSpec
-from lucid_skill.web.drawing import drawing
+from luseit.render.spec import Block, RenderSpec
+from luseit.web.drawing import drawing
 
 SPECS = Path(__file__).parent / "render"
 

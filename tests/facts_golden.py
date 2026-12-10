@@ -7,12 +7,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from lucid_skill.adapters import codex
-from lucid_skill.facts.extract import build
-from lucid_skill.facts.models import FactsDoc
-from lucid_skill.git.baseline import take
-from lucid_skill.git.diff import attribute, diff
-from lucid_skill.runs.watch import RunWatcher, collect
+from luseit.adapters import codex
+from luseit.facts.extract import build
+from luseit.facts.models import FactsDoc
+from luseit.git.baseline import take
+from luseit.git.diff import attribute, diff
+from luseit.runs.watch import RunWatcher, collect
 
 GOLDEN = Path(__file__).parent / "golden"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if (p / "session.jsonl").exists())

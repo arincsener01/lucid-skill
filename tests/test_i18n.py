@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lucid_skill import i18n
-from lucid_skill.i18n import EN, TR, code, tr
-from lucid_skill.render.fallback import fallback
+from luseit import i18n
+from luseit.i18n import EN, TR, code, tr
+from luseit.render.fallback import fallback
 
-SRC = Path(__file__).parent.parent / "src" / "lucid_skill"
+SRC = Path(__file__).parent.parent / "src" / "luseit"
 
 
 # --- the table ---------------------------------------------------------------------------

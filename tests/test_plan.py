@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from lucid_skill import adapters
-from lucid_skill.adapters import codex
-from lucid_skill.models import Message, ToolCall, ToolKind
-from lucid_skill.plan.check import Evidence, Reversibility, check
-from lucid_skill.plan.extract import extract, jaccard
+from luseit import adapters
+from luseit.adapters import codex
+from luseit.models import Message, ToolCall, ToolKind
+from luseit.plan.check import Evidence, Reversibility, check
+from luseit.plan.extract import extract, jaccard
 
 GOLDEN = Path(__file__).parent / "golden"
 T0 = datetime(2026, 1, 1, tzinfo=UTC)

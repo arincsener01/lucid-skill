@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from lucid_skill.cli import app
-from lucid_skill.logs import claude_slug, find_log
-from lucid_skill.report import base_of, pick_run
-from lucid_skill.runs.bus import Run
+from luseit.cli import app
+from luseit.logs import claude_slug, find_log
+from luseit.report import base_of, pick_run
+from luseit.runs.bus import Run
 
 GOLDEN = Path(__file__).parent / "golden"
 T0 = datetime(2026, 12, 9, 10, tzinfo=UTC)
@@ -66,8 +66,8 @@ def test_a_codex_rollout_is_found_by_the_cwd_it_starts_with(tmp_path):
 # --- which run -----------------------------------------------------------------------------
 
 SLASH = (
-    "<command-message>lucid-report</command-message>\n"
-    "<command-name>/lucid-report</command-name>\n<command-args></command-args>"
+    "<command-message>luseit</command-message>\n"
+    "<command-name>/luseit</command-name>\n<command-args></command-args>"
 )
 
 
@@ -75,9 +75,9 @@ SLASH = (
     "prompt",
     [
         SLASH,
-        SLASH.replace("lucid-report<", "plug:lucid-report<").replace("/lucid", "/plug:lucid"),
-        "/lucid-report",
-        "$lucid-report",
+        SLASH.replace("luseit<", "plug:luseit<").replace("/luseit", "/plug:luseit"),
+        "/luseit",
+        "$luseit",
     ],
 )
 def test_a_bare_skill_call_is_skipped_for_the_run_before_it(prompt):
@@ -86,7 +86,7 @@ def test_a_bare_skill_call_is_skipped_for_the_run_before_it(prompt):
 
 
 def test_work_then_report_in_one_prompt_is_the_last_run():
-    runs = [run(1, "fix the login"), run(2, "add a test, then /lucid-report")]
+    runs = [run(1, "fix the login"), run(2, "add a test, then /luseit")]
     assert pick_run(runs).run_id == "a#2"
     assert pick_run(runs, "previous").run_id == "a#1"  # "raporla" alone: the agent says so
     assert pick_run(runs, "a#1").run_id == "a#1"
@@ -168,7 +168,7 @@ def test_without_a_spec_the_page_shows_the_facts_alone(tmp_path):
 
 def test_the_cli_loads_no_server_tui_or_model_package():
     code = (
-        "import sys, lucid_skill.cli, lucid_skill.report\n"
+        "import sys, luseit.cli, luseit.report\n"
         "heavy = ('psutil', 'uvicorn', 'starlette', 'rich', 'anthropic', 'openai')\n"
         "print([m for m in heavy if m in sys.modules])"
     )
@@ -183,7 +183,7 @@ def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
     log = GOLDEN / "codex_research" / "session.jsonl"
     out = CliRunner().invoke(app, ["report", "--log", str(log)])
     assert out.exit_code == 0, out.output
-    folder = tmp_path / "lucid-report"
+    folder = tmp_path / "luseit"
     assert (folder / ".gitignore").read_text() == "*\n"
     assert Path(out.stdout.strip()).parent == folder.resolve()
 
@@ -194,10 +194,10 @@ def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
 def test_only_files_a_step_of_the_run_wrote_are_its_changes(tmp_path):
     """Dirty before the run, untracked before it, or written by a later run (what
     `--run previous` used to show): not the run's. Its edit and a file its shell call wrote: are."""
-    from lucid_skill.git.baseline import Baseline
-    from lucid_skill.git.diff import diff
-    from lucid_skill.models import ToolCall, ToolKind
-    from lucid_skill.report import own_changes
+    from luseit.git.baseline import Baseline
+    from luseit.git.diff import diff
+    from luseit.models import ToolCall, ToolKind
+    from luseit.report import own_changes
 
     start = datetime.now(UTC).replace(microsecond=0) - timedelta(days=1)
     repo = tmp_path / "repo"

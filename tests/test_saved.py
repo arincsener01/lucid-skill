@@ -4,7 +4,7 @@ text, and the session token is never in it."""
 import json
 import re
 
-from lucid_skill.web.export import POLICY, page_file
+from luseit.web.export import POLICY, page_file
 
 EVIL = '</script><script>alert(1)</script><img src=x onerror="alert(2)">'
 
