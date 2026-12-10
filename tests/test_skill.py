@@ -20,5 +20,21 @@ def test_the_skill_has_the_frontmatter_agents_read_and_stays_short():
 def test_the_command_is_written_once_and_runs_python_dash_m():
     text = SKILL.read_text(encoding="utf-8")
     lines = [ln for ln in text.splitlines() if "python -m lucid_skill" in ln]
-    assert len(lines) == 1  # one place to change when it moves to PyPI
-    assert "lucid-skill.exe" not in text
+    assert len(lines) == 1  # one place to change for a new version
+    assert "lucid-report.exe" not in text
+
+
+def test_the_skill_pins_the_version_being_released():
+    """The skill's rules and the script's validator ship together: a release (built from its tag,
+    v<version>) must be the version SKILL.md pins. Between releases the version is a dev one."""
+    import pytest
+
+    from lucid_skill import __version__
+
+    pin = re.search(
+        r"uvx --from lucid-report==(\S+) python -m lucid_skill", SKILL.read_text("utf-8")
+    )
+    assert pin, "SKILL.md calls a pinned release from PyPI"
+    if not re.fullmatch(r"\d+(\.\d+)*", __version__):
+        pytest.skip(f"{__version__} is not a release")
+    assert pin[1] == __version__
