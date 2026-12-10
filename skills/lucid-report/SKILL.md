@@ -7,10 +7,10 @@ description: Turns the work you just finished into one HTML page that a person w
 
 You report on your own finished work as a page. A script reads the session log, so every claim on the page must be backed by a fact the script found there. You write the words; the script checks them and drops anything no fact backs.
 
-**The command.** Below, `LUCID` means exactly this (use `python -m`, not a `lucid-skill` executable: some machines block it):
+**The command.** Below, `LUCID` means exactly this (use `python -m`, not a `lucid-report` executable: some machines block it):
 
 ```
-uv run --project C:/dev/lucid-skill python -m lucid_skill
+uvx --from lucid-report==0.1.0 python -m lucid_skill
 ```
 
 If `uv` is missing, tell the user to install it (https://docs.astral.sh/uv/) and stop.

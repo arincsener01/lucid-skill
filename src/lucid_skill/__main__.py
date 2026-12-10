@@ -2,4 +2,4 @@
 
 from lucid_skill.cli import app
 
-app(prog_name="lucid-skill")
+app(prog_name="lucid-report")
