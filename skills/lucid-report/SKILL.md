@@ -31,7 +31,7 @@ If `uv` is missing, tell the user to install it (https://docs.astral.sh/uv/) and
    LUCID report --spec <tmp>/spec.json --facts <tmp>/facts.json
    ```
    It prints the page's path. Lines starting `dropped` on stderr are items no fact backed. If there are any, fix the spec once and run the command again; never more than once.
-5. **Answer** with the page's path, in one line, and the dropped items you could not fix. The user opens it in a browser.
+5. **Answer** with the page's path, in one line, and the dropped items you could not fix. The user opens it in a browser. The page's folder (`lucid-report/`) ignores itself in git: there is nothing to add to `.gitignore`.
 
 ## Be honest about your own work
 

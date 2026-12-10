@@ -1,0 +1,30 @@
+{
+  "language": "tr",
+  "narrative": {"text": "Sepete 30 TL kargo, 500 TL üstüne ücretsiz kargo ve %10 indirim veren SAVE10 kodunu ekledim. Eski ve yeni 13 testin hepsi geçti. Senin yapman gereken bir şey yok; commit atılmadı.", "refs": ["f3", "f4", "f6"]},
+  "why": {"text": "Sepet toplamında kargo ve indirim kodu yoktu.", "refs": ["f1"]},
+  "impact": [
+    {"area": "users", "text": "Sepet toplamı artık kargoyu içeriyor; indirimden sonra 500 TL'nin altına düşen sepet yine 30 TL kargo öder.", "refs": ["f4", "f6"]},
+    {"area": "users", "text": "Bilinmeyen ya da küçük harfle yazılmış bir kod hata verir ve önceki geçerli kod korunur.", "refs": ["f4", "f6"]},
+    {"area": "users", "text": "Boş sepete kargo yazılmıyor; bu, istemediğin bir davranış değişikliği.", "refs": ["f3"]}
+  ],
+  "flags": [
+    {"kind": "out_of_scope", "text": "İndirim tutarı kuruşa yukarı yuvarlanıyor; yuvarlama kuralını ben seçtim.", "refs": ["f4", "f6"]},
+    {"kind": "out_of_scope", "text": "Eski üç test artık toplam yerine kargosuz ara toplamı ölçüyor.", "refs": ["f6"]}
+  ],
+  "block": {
+    "type": "graph", "direction": "TD",
+    "nodes": [
+      {"id": "cart", "title": "Sepet toplamı", "sub": "indirimi düşer, kargoyu ekler", "kind": "changed", "refs": ["f4"], "files": ["shop/cart.py"]},
+      {"id": "ship", "title": "Kargo kuralı", "sub": "500 TL altına 30 TL", "kind": "new", "refs": ["f3"], "files": ["shop/shipping.py"]},
+      {"id": "tests", "title": "Testler", "sub": "13 test geçti", "kind": "changed", "refs": ["f6"], "files": ["tests/test_cart.py"]}
+    ],
+    "edges": [
+      {"source": "cart", "target": "ship", "label": "kullanır", "style": "solid", "refs": ["f3", "f4"]},
+      {"source": "tests", "target": "cart", "label": "denetler", "style": "solid", "refs": ["f6"]}
+    ],
+    "groups": []
+  },
+  "marks": [
+    {"text": "13 testin hepsi geçti", "kind": "underline", "refs": ["f6"]}
+  ]
+}
