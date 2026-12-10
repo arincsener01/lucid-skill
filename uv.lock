@@ -75,7 +75,7 @@ wheels = [
 ]
 
 [[package]]
-name = "lucid-report"
+name = "luseit"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

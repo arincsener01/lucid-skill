@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from facts_golden import CASES, GOLDEN, case_facts
 
-from lucid_skill.cli import render_schema
-from lucid_skill.render.fallback import fallback
-from lucid_skill.render.validate import validate
+from luseit.cli import render_schema
+from luseit.render.fallback import fallback
+from luseit.render.validate import validate
 
 HERE = Path(__file__).parent
 SCHEMA = HERE.parent / "schemas" / "render-spec.schema.json"

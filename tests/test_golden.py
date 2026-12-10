@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from lucid_skill import adapters
-from lucid_skill.models import ToolCall
+from luseit import adapters
+from luseit.models import ToolCall
 
 GOLDEN = Path(__file__).parent / "golden"
 
@@ -91,7 +91,7 @@ def test_pending_approval_ends_on_an_open_call():
 
 
 def test_no_receipts_import():
-    src = Path(__file__).parents[1] / "src" / "lucid_skill"
+    src = Path(__file__).parents[1] / "src" / "luseit"
     hits = [
         p
         for p in src.rglob("*.py")
