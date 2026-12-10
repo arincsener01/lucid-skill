@@ -15,6 +15,8 @@ uv run --project C:/dev/lucid-skill python -m lucid_skill
 
 If `uv` is missing, tell the user to install it (https://docs.astral.sh/uv/) and stop.
 
+If `uv` fails to open its cache (a sandbox, as in Codex, keeps it out of your home folder), run every `LUCID` command with the environment variable `UV_CACHE_DIR` set to a folder you can write, such as one in the temp folder.
+
 ## Steps
 
 1. **Pick the run.** The report is on the work of one user message.
