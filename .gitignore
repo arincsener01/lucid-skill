@@ -5,4 +5,4 @@ __pycache__/
 node_modules/
 dist/
 *.egg-info/
-src/lucid_skill/_version.py
+src/luseit/_version.py

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from lucid_skill.git.baseline import take
-from lucid_skill.git.classify import Counts, classify
-from lucid_skill.git.diff import FileChange, Hunk, diff
+from luseit.git.baseline import take
+from luseit.git.classify import Counts, classify
+from luseit.git.diff import FileChange, Hunk, diff
 
 GOLDEN = Path(__file__).parent / "golden"
 FUNC = """def unit_price(book, member=False):

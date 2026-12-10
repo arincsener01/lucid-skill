@@ -7,11 +7,11 @@ import pytest
 from facts_golden import case_run
 from pydantic import TypeAdapter
 
-from lucid_skill.facts.extract import build as build_facts
-from lucid_skill.git.diff import FileChange
-from lucid_skill.narrate import with_fact_flags
-from lucid_skill.render.fallback import fallback
-from lucid_skill.render.spec import (
+from luseit.facts.extract import build as build_facts
+from luseit.git.diff import FileChange
+from luseit.narrate import with_fact_flags
+from luseit.render.fallback import fallback
+from luseit.render.spec import (
     Block,
     Edge,
     Flag,
@@ -22,7 +22,7 @@ from lucid_skill.render.spec import (
     RenderSpec,
     Sentence,
 )
-from lucid_skill.web.page import _illustration, _opener, _target, build, row
+from luseit.web.page import _illustration, _opener, _target, build, row
 
 GOLDEN = Path(__file__).parent / "golden"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if (p / "session.jsonl").exists())
@@ -70,7 +70,7 @@ def test_every_golden_run_is_drawn_small_and_links_only_to_views_it_has(case):
 @pytest.fixture
 def full():
     """A run with everything the page can show: a picture, an assumption, flags, a test, a file.
-    Claims checked against the log are luseit's verify step, which lucid-skill does not have."""
+    Claims checked against the log are the old server's verify step; the skill has none."""
     run, harness, events, _, facts = case_of("claude_checkout_feature")
     ids = [f["id"] for f in facts["facts"]]
     test = next(f["id"] for f in facts["facts"] if f["kind"] == "test_run")
@@ -177,7 +177,7 @@ def test_only_the_facts_a_view_rests_on_are_sent(full):
 def test_a_live_runs_duration_changes_once_a_minute():
     from datetime import UTC, datetime, timedelta
 
-    from lucid_skill.web.page import duration
+    from luseit.web.page import duration
 
     start = datetime(2026, 1, 1, tzinfo=UTC)
     assert duration(start, start + timedelta(seconds=59)) == "under a minute"
@@ -300,8 +300,8 @@ def test_links_are_the_prs_and_issues_gh_printed_once_each():
     """Moved from luseit's Hub.links (its test_links needed the Hub)."""
     from datetime import UTC, datetime
 
-    from lucid_skill.models import ToolCall, ToolKind
-    from lucid_skill.web.page import links
+    from luseit.models import ToolCall, ToolKind
+    from luseit.web.page import links
 
     at = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -320,7 +320,7 @@ def test_links_are_the_prs_and_issues_gh_printed_once_each():
 
 
 def test_a_title_is_the_prompts_first_line_cut_at_a_word():
-    from lucid_skill.web.page import short_title
+    from luseit.web.page import short_title
 
     assert short_title("<pasted_content>\nFix the login\nmore") == "Fix the login"
     assert short_title("") == "no prompt"

@@ -1,8 +1,8 @@
 import pytest
 
-from lucid_skill.facts.irreversible import irreversible, reversibility
-from lucid_skill.models import ToolCall, ToolKind
-from lucid_skill.plan.check import Reversibility
+from luseit.facts.irreversible import irreversible, reversibility
+from luseit.models import ToolCall, ToolKind
+from luseit.plan.check import Reversibility
 
 REPO = "/work/repo"
 
@@ -84,7 +84,7 @@ def test_force_push_is_noted():
 
 
 def test_every_rule_has_a_positive_case():
-    from lucid_skill.facts.irreversible import RULES
+    from luseit.facts.irreversible import RULES
 
     assert {name for name, _, _ in RULES} | {"rm_rf"} == {rule for _, rule in POSITIVE}
 

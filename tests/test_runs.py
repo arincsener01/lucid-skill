@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from lucid_skill import adapters
-from lucid_skill.adapters.tail import LineTail, SessionTail, TurnEnd
-from lucid_skill.models import Message, ToolCall, ToolKind
-from lucid_skill.runs.bus import RunEnded, RunStarted
-from lucid_skill.runs.segment import Segmenter
-from lucid_skill.runs.watch import RunWatcher
+from luseit import adapters
+from luseit.adapters.tail import LineTail, SessionTail, TurnEnd
+from luseit.models import Message, ToolCall, ToolKind
+from luseit.runs.bus import RunEnded, RunStarted
+from luseit.runs.segment import Segmenter
+from luseit.runs.watch import RunWatcher
 
 GOLDEN = Path(__file__).parent / "golden"
 
