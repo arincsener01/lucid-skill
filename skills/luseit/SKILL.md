@@ -33,7 +33,7 @@ If `uv` fails to open its cache (a sandbox, as in Codex, keeps it out of your ho
    LUSEIT report --spec <tmp>/spec.json --facts <tmp>/facts.json
    ```
    It prints the page's path. Lines starting `dropped` on stderr are items no fact backed. If there are any, fix the spec once and run the command again; never more than once.
-5. **Answer** with the page's path, in one line, and the dropped items you could not fix. The user opens it in a browser. The page's folder (`luseit/`) ignores itself in git: there is nothing to add to `.gitignore`.
+5. **Answer** with the page's path, in one line, and the dropped items you could not fix. The user opens it in a browser; if they ask to see it beside you and `terminal-browser` is installed (`command -v terminal-browser`), open it in a split pane: `terminal-browser open --split right <path>`. The page's folder (`luseit/`) ignores itself in git: there is nothing to add to `.gitignore`.
 
 ## Be honest about your own work
 
