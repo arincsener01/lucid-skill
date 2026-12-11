@@ -188,6 +188,16 @@ def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
     assert Path(out.stdout.strip()).parent == folder.resolve()
 
 
+def test_open_shows_the_page_in_the_browser(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    page = tmp_path / "page.html"
+    log = GOLDEN / "codex_research" / "session.jsonl"
+    out = CliRunner().invoke(app, ["report", "--log", str(log), "--out", str(page), "--open"])
+    assert out.exit_code == 0, out.output
+    assert opened == [page.resolve().as_uri()]
+
+
 # --- only the run's own changes (NAR-75) ---------------------------------------------------
 
 
