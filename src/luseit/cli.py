@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -85,6 +86,7 @@ def report(
     out: Annotated[Path | None, typer.Option(help="The HTML file. "
                                              "Default: ./luseit/<run>.html")] = None,
     keep_spec: Annotated[bool, typer.Option(help="Keep a copy of the spec next to it.")] = False,
+    open_: Annotated[bool, typer.Option("--open", help="Open the page in the browser.")] = False,
 ) -> None:  # fmt: skip
     """Validate the spec against the run's facts and write the run as one HTML file."""
     until = None
@@ -107,6 +109,8 @@ def report(
     if keep_spec and spec:
         target.with_suffix(".spec.json").write_bytes(spec.read_bytes())
     typer.echo(str(target.resolve()))
+    if open_:  # no browser (a sandbox, ssh) is fine: the path is printed
+        webbrowser.open(target.resolve().as_uri())
 
 
 @schema.command("render")
