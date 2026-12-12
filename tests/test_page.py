@@ -131,15 +131,78 @@ def test_without_a_claim_check_only_the_unsaid_assumption_is_reported(full):
     assert tones == ["unsaid"]
 
 
-def test_the_picture_opens_the_diff_and_the_facts_of_its_parts(full):
+def test_the_picture_opens_its_parts_file_one_level_above_its_lines(full):
     page, ids = full
     assert page["picture"] == "map"
     api, orders = page["views"]["map"]["drawing"]["nodes"]
     assert (orders["kind"], orders["view"]) == ("same", None)  # nothing behind it to open
     part = page["views"][api["view"]]
-    assert (part["kind"], part["file"], part["title"]) == ("diff", "shop/api.py", "API")
+    assert (part["title"], part["next"]) == ("API", [["Line by line", "file:shop/api.py"]])
     assert part["refs"] == [ids[1]] and ids[1] in page["facts"]
+    assert page["views"]["file:shop/api.py"]["kind"] == "diff"
     assert targets(page) <= set(page["views"])
+
+
+def test_a_part_in_words_opens_before_and_after_then_its_files_and_own_test_run():
+    opens, views = opener()
+    words = ("The checkout form.", "No code field.", "A code field takes off the discount.")
+    assert opens("x", "Form", [(["b.py"], ["f3"])], True, words) == "part:x"
+    part = views["part:x"]
+    assert (part["kind"], part["takeaway"]) == ("impact", "The checkout form.")
+    assert [(r["area"], r["text"]) for r in part["rows"]] == [
+        ("before", "No code field."),
+        ("after", "A code field takes off the discount."),
+    ]
+    assert part["next"] == [["b.py", "about:b.py"], ["The test run", "test:f3"]]
+    opens("y", "Form", [(["b.py"], ["f1"])], True, ("", "", "Now with a code field."))
+    assert views["part:y"]["next"] == [["b.py", "about:b.py"]]  # no run of its own: no link
+
+
+def test_a_test_run_every_part_shares_is_under_none_of_them():
+    from luseit.web.page import _own_runs
+
+    opens, views = opener()
+    words = ("", "", "Now with a code field.")
+    opens("x", "Form", [(["a.py"], ["f3"])], True, words)
+    opens("y", "Total", [(["b.py"], ["f3"])], True, words)
+    _own_runs(views)
+    assert views["part:x"]["next"] == [["a.py", "about:a.py"]]
+    assert views["part:y"]["next"] == [["b.py", "about:b.py"]]
+
+
+def test_a_file_one_level_up_names_what_its_edits_did_and_when():
+    from datetime import UTC, datetime
+
+    from luseit.git.diff import Hunk
+    from luseit.models import ToolCall, ToolKind
+    from luseit.web.page import _about
+
+    lines = [("+", "def apply_code(code):"), ("+", "    return lookup(code)")]
+    c = FileChange(
+        path="shop/discount.py",
+        status="A",
+        added=2,
+        touched_by=["a", "b"],
+        hunks=[
+            Hunk(
+                hunk_id="h",
+                path="shop/discount.py",
+                old_start=0,
+                old_len=0,
+                new_start=1,
+                new_len=2,
+                header="",
+                lines=lines,
+            )
+        ],
+    )
+    at = datetime(2026, 12, 12, 14, 2, tzinfo=UTC)
+    calls = {i: ToolCall(id=i, kind=ToolKind.EDIT, started_at=at, ended_at=at) for i in "ab"}
+    view = _about(c, calls)
+    rows = {r["area"]: r["text"] for r in view["rows"]}
+    assert rows["new"] == "apply_code" and "now calls" not in rows
+    assert rows["written"] == f"by 2 edits, last at {at.astimezone():%H:%M}"
+    assert view["next"] == [["Line by line", "file:shop/discount.py"]]
 
 
 def opener(paths=("a.py", "b.py")):
@@ -150,17 +213,20 @@ def opener(paths=("a.py", "b.py")):
     }
     changes = [FileChange(path=p, status="M", added=1, removed=0) for p in paths]
     views = {f"file:{p}": {"kind": "diff", "file": p} for p in paths} | {"test:f3": {}}
+    views |= {
+        f"about:{p}": {"kind": "impact", "next": [["Line by line", f"file:{p}"]]} for p in paths
+    }
     return _opener(changes, facts, views), views
 
 
 def test_a_part_opens_its_own_files_else_the_ones_its_facts_touched():
     opens, views = opener()
     assert opens("x", "X", [(["b.py"], ["f1"])], False) == "part:x"
-    assert (views["part:x"]["file"], views["part:x"]["refs"]) == ("b.py", ["f1"])
+    assert (views["part:x"]["next"][0][1], views["part:x"]["refs"]) == ("file:b.py", ["f1"])
     opens("x", "X", [([], ["f1"])], False)
-    assert views["part:x"]["file"] == "a.py"
+    assert views["part:x"]["next"][0][1] == "file:a.py"
     opens("x", "X", [(["b.py"], ["f2"]), ([], ["f1", "f2"])], False)  # more than one: a list
-    assert [f["view"] for f in views["part:x"]["files"]] == ["file:b.py", "file:a.py"]
+    assert [f["view"] for f in views["part:x"]["files"]] == ["about:b.py", "about:a.py"]
     assert views["part:x"]["refs"] == ["f2", "f1"]
 
 

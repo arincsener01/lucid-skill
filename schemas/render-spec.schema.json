@@ -229,6 +229,16 @@
     "GraphNode": {
       "description": "A part of the code in a graph. `plain` when it is neither new nor changed.",
       "properties": {
+        "after": {
+          "default": "",
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "default": "",
+          "title": "Before",
+          "type": "string"
+        },
         "files": {
           "default": [],
           "items": {
@@ -416,6 +426,16 @@
     },
     "Node": {
       "properties": {
+        "after": {
+          "default": "",
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "default": "",
+          "title": "Before",
+          "type": "string"
+        },
         "files": {
           "default": [],
           "items": {

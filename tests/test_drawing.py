@@ -45,7 +45,7 @@ def titles(block) -> list[str]:
     raise AssertionError(t)
 
 
-def opens(key, title, behind, tests):
+def opens(key, title, behind, tests, words=("", "", "")):
     return f"part:{key}" if any(files for files, _ in behind) else None
 
 
@@ -109,7 +109,7 @@ def test_a_part_of_a_sequence_opens_what_its_calls_reach_and_a_lone_one_nothing(
 
     seen = {}
 
-    def record(key, title, behind, tests):
+    def record(key, title, behind, tests, words=("", "", "")):
         seen[key] = behind
         assert not tests  # only a changed file is worth a click here
         return opens(key, title, behind, tests)
