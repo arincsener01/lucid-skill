@@ -67,6 +67,8 @@ export interface RunPage {
   harness: string;
   run: RunRow;
   duration: string;
+  language?: string; // the run's language: the page's own words (ui) are in it
+  ui?: Record<string, string>;
   headline: string;
   why: string;
   result: string;
