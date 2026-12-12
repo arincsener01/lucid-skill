@@ -5,8 +5,12 @@ Everything here comes from facts luseit read or from the validated spec; a view 
 back is left out, never filled in. Text from the agent and the model goes out as data, and the
 page prints it as plain text. Diffs stay out: the page asks /diff for a file when it opens it.
 
-Views are addressed by id: "map", "claims", "where", "impact", "file:<path>",
+Views are addressed by id: "map", "claims", "where", "impact", "about:<path>", "file:<path>",
 "test:<fact id>", "need:<n>", and "part:<id>" for what a part of the picture opens.
+
+Each click goes one level down (NAR-79): the picture, a part (before and after, in the agent's
+words), a file (what its edits did, in names, and when they were written), its lines (the diff),
+the facts.
 """
 
 import re
@@ -16,6 +20,7 @@ from luseit.facts.irreversible import reversibility
 from luseit.git.diff import FileChange
 from luseit.i18n import tr
 from luseit.models import Message, ToolCall
+from luseit.narrate import gist
 from luseit.plan.check import check
 from luseit.plan.extract import extract
 from luseit.render.fallback import proof_runs, test_runs
@@ -36,6 +41,9 @@ NEEDS = ("irreversible", "false_claim", "out_of_scope", "plan_mismatch")  # most
 STATUS = {"basic": "status.basic", "paused": "status.paused", "finishing": "finishing",
           "waiting": "waiting"}  # fmt: skip
 FILE_STATUS = {"A": "new", "M": "changed", "D": "deleted", "R": "renamed"}
+MAX_NEXT = 3  # a part's files one level down; the rest are in "where"
+# not now_calls: a word in parentheses in prose reads as a call, too noisy to show a reader
+EDITS = (("defines", "new"), ("changes", "changed"))
 
 
 def first_line(prompt: str) -> str:
@@ -100,9 +108,30 @@ def _gist(change) -> str:
 
 def _files(changes) -> list[dict]:
     return [
-        {"path": c.path, "gist": _gist(c), "stat": _stat(c), "view": f"file:{c.path}"}
+        {"path": c.path, "gist": _gist(c), "stat": _stat(c), "view": f"about:{c.path}"}
         for c in changes
     ]
+
+
+def _about(c: FileChange, calls: dict[str, ToolCall]) -> dict:
+    """A file one level above its lines: the names its edits define and change (read from the
+    diff, so hints: narrate.gist), and the agent's calls that wrote it."""
+    names = gist(c)
+    rows = [{"area": label, "text": ", ".join(names[k]), "refs": []}
+            for k, label in EDITS if k in names]  # fmt: skip
+    by = [calls[i] for i in c.touched_by if i in calls]
+    if by:
+        what = "edit" if by[-1].kind.value == "edit" else "shell command"
+        many = f"{len(by)} {what}s" if len(by) > 1 else f"a {what}"
+        at = by[-1].started_at.astimezone().strftime("%H:%M")
+        rows.append({"area": "written", "text": f"by {many}, last at {at}", "refs": []})
+    return {
+        "kind": "impact",
+        "title": c.path,
+        "takeaway": f"{_gist(c)} · {_stat(c)}",
+        "rows": rows,
+        "next": [["Line by line", f"file:{c.path}"]],
+    }
 
 
 def _opener(changes, facts: dict, views: dict):
@@ -112,16 +141,30 @@ def _opener(changes, facts: dict, views: dict):
     facts touched."""
     by_path = {c.path: c for c in changes}
 
-    def opens(key, title, behind, tests) -> str | None:
+    def opens(key, title, behind, tests, words=("", "", "")) -> str | None:
         refs = list(dict.fromkeys(r for _, rs in behind for r in rs))
         paths = [p for fs, rs in behind
                  for p in fs or [p for r in rs for p in _file_of(facts.get(r, {}))]]  # fmt: skip
         mine = [by_path[p] for p in dict.fromkeys(paths) if p in by_path]
+        sub, before, after = words
+        if before or after:  # the part in words; below it, its files and its own test run
+            runs = [f"test:{r}" for r in refs if f"test:{r}" in views]
+            views[f"part:{key}"] = {
+                "kind": "impact",
+                "title": title,
+                "takeaway": sub,
+                "rows": [{"area": a, "text": t, "refs": []}
+                         for a, t in (("before", before), ("after", after)) if t],
+                "refs": refs,
+                "next": [[c.path, f"about:{c.path}"] for c in mine[:MAX_NEXT]]
+                + [["The test run", r] for r in runs[:1]],
+            }  # fmt: skip
+            return f"part:{key}"
         if not mine:
             return next((f"test:{r}" for r in refs if tests and f"test:{r}" in views), None)
         if len(mine) == 1:
             c = mine[0]
-            view = {**views[f"file:{c.path}"], "takeaway": f"{c.path} · {_gist(c)} · {_stat(c)}"}
+            view = {**views[f"about:{c.path}"], "takeaway": f"{c.path} · {_gist(c)} · {_stat(c)}"}
         else:
             view = {"kind": "where", "takeaway": f"{len(mine)} files changed.",
                     "files": _files(mine)}  # fmt: skip
@@ -129,6 +172,18 @@ def _opener(changes, facts: dict, views: dict):
         return f"part:{key}"
 
     return opens
+
+
+def _own_runs(views: dict) -> None:
+    """A test run every part leans on says nothing about any one of them: it stays on the
+    home page's proof line, not under each part."""
+    parts = [v for k, v in views.items() if k.startswith("part:") and "next" in v]
+    if len(parts) < 2:
+        return
+    runs = [{to for label, to in v["next"] if to.startswith("test:")} for v in parts]
+    shared = set.intersection(*runs)
+    for v in parts:
+        v["next"] = [n for n in v["next"] if n[1] not in shared]
 
 
 def _question(flag, language: str) -> str:
@@ -267,7 +322,9 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
     flags = spec.flags if spec else []
     views: dict[str, dict] = {}
 
+    calls = {e.id: e for e in events if isinstance(e, ToolCall)}
     for c in changes:
+        views[f"about:{c.path}"] = _about(c, calls)
         views[f"file:{c.path}"] = {
             "kind": "diff",
             "title": c.path,
@@ -288,6 +345,7 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
 
     files = {c.path for c in changes}
     picture = drawing(spec.block, _opener(changes, facts, views)) if spec else None
+    _own_runs(views)
     if picture:
         views["map"] = {
             "kind": "diagram",

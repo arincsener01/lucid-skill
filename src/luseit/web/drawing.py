@@ -11,9 +11,10 @@ from luseit.render.spec import TreeNode
 
 MAX_LABEL = 120  # a verdict's sentence can be long; the page wraps it
 
-# (key, title, what is behind it: files and fact refs each, may it open a test run instead)
-# -> the view it opens, or None when there is nothing to open
-Opens = Callable[[str, str, list[tuple[list[str], list[str]]], bool], str | None]
+# (key, title, what is behind it: files and fact refs each, may it open a test run instead,
+# and a node's own words one level down: its sub, before and after) -> the view it opens,
+# or None when there is nothing to open
+Opens = Callable[..., str | None]
 
 
 def drawing(block, opens: Opens) -> dict | None:
@@ -70,7 +71,13 @@ def _node(id: str, part, opens: Opens, group: str | None = None, title: str = ""
         "kind": kind,
         "shape": getattr(part, "shape", "box"),
         "group": group,
-        "view": opens(id, title, [(getattr(part, "files", []), part.refs)], True),
+        "view": opens(
+            id,
+            title,
+            [(getattr(part, "files", []), part.refs)],
+            True,
+            tuple(getattr(part, k, "") for k in ("sub", "before", "after")),
+        ),
     }
 
 

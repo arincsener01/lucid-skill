@@ -36,6 +36,9 @@ class Node(BaseModel):
     kind: Literal["new", "changed", "same", "cause", "fix", "proof"]
     refs: Refs
     files: list[str] = []  # changed files it points at
+    # one level down (NAR-79): what this part did before the run and does now, in plain words
+    before: str = ""
+    after: str = ""
 
 
 class BeforeAfter(BaseModel):
