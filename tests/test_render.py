@@ -482,3 +482,20 @@ def test_a_mark_stays_inside_one_sentence_of_any_text_the_page_shows():
 
     assert all(map(kept, ("Codes work", "asked for codes", "code field", "Unknown codes")))
     assert not kept("work. Nothing")  # half in the headline, half below it
+
+
+def test_a_note_needs_a_changed_file_and_words_of_one_of_its_lines():
+    notes = [
+        {
+            "file": "src/a.py",
+            "line": "raise UnknownCode",
+            "what": "Stops on a bad code.",
+            "refs": ["f1"],
+        },
+        {"file": "src/c.py", "line": "x = 1", "what": "Not changed.", "refs": ["f1"]},
+        {"file": "src/b.py", "line": " ", "what": "No words.", "refs": ["f1"]},
+        {"file": "src/b.py", "line": "y = 2", "what": "No facts.", "refs": ["f99"]},
+    ]
+    result = validate(spec(notes=notes), FACTS)
+    assert [n.file for n in result.spec.notes] == ["src/a.py"]
+    assert len([d for d in result.dropped if d.path.startswith("notes")]) == 3

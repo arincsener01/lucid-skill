@@ -200,6 +200,17 @@ class Mark(BaseModel):
     refs: Refs
 
 
+class Note(BaseModel):
+    """A changed block of a file told in words, one level below its lines (NAR-80). `line` is a
+    few words copied from one added or removed line: the page opens the note on that block."""
+
+    file: str
+    line: str
+    what: str
+    why: str = ""  # the agent's own reason: the page shows it as not checked
+    refs: Refs
+
+
 class RenderSpec(BaseModel):
     narrative: Sentence
     why: Sentence | None = None  # what was asked and why, one line; null for a chain (its cause)
@@ -207,6 +218,7 @@ class RenderSpec(BaseModel):
     flags: list[Flag] = []
     block: Block | None = None
     marks: list[Mark] = []
+    notes: list[Note] = []
     tracked_mid_run: bool = False
     # What the narrator would have drawn with a part luseit lacks. Logged, never shown: it
     # tells which part to build next.

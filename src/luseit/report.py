@@ -153,6 +153,39 @@ def diffs(changes: list[FileChange], page: dict) -> dict[str, dict]:
     return out
 
 
+def with_notes(out: dict[str, dict], notes: list, page: dict) -> list[Dropped]:
+    """Each note on the first changed block of its file holding its line, as the page counts
+    blocks (web/src/App.tsx Diff): a run of + / - lines. A test run every note leans on says
+    nothing about one block, so a note links only a run of its own. Returns the notes no
+    block holds."""
+    runs = [{f"test:{r}" for r in n.refs} & page["views"].keys() for n in notes]
+    shared = set.intersection(*runs) if len(runs) > 1 else set()
+    dropped = []
+    for n, mine in zip(notes, runs, strict=True):
+        diff = out.get(n.file)
+        at = _block_holding(diff["lines"], n.line.strip()) if diff else None
+        if at is None:
+            dropped.append(
+                Dropped(path=f"notes[{n.file}]", reason=f"no changed line holds {n.line!r}")
+            )
+            continue
+        note = {"what": n.what, "why": n.why, "test": min(mine - shared, default="")}
+        diff.setdefault("notes", {}).setdefault(str(at), note)
+    return dropped
+
+
+def _block_holding(lines: list[tuple[str, str]], words: str) -> int | None:
+    block = -1
+    for i, (mark, text) in enumerate(lines):
+        if mark == " ":
+            continue
+        if i == 0 or lines[i - 1][0] == " ":
+            block += 1
+        if words in text:
+            return block
+    return None
+
+
 def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
     """The page as one HTML file, what the validator dropped from the spec, and whether the
     page fell back to the facts alone (no spec, or no valid narrative)."""
@@ -163,7 +196,9 @@ def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
     status = "basic" if checked.fallback else "live"
     page = build_page(p.run, p.harness, facts, spec, status, p.changes, p.events, language,
                       row(p.run, language, status))  # fmt: skip
-    return page_file(page, diffs(p.changes, page)), checked.dropped, checked.fallback
+    out = diffs(p.changes, page)
+    dropped = checked.dropped + with_notes(out, spec.notes, page)
+    return page_file(page, out), dropped, checked.fallback
 
 
 def file_name(run: Run) -> str:

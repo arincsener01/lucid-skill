@@ -68,7 +68,8 @@ Every run is told in three parts: WHY (what was asked, and the reason), WHAT CHA
   "impact": [{"area": "users", "text": "...", "refs": ["f4"]}],
   "flags": [{"kind": "unverified_assumption", "text": "...", "refs": ["f5"]}],
   "block": {"type": "none"},
-  "marks": [{"text": "...", "kind": "underline", "refs": ["f7"]}]
+  "marks": [{"text": "...", "kind": "underline", "refs": ["f7"]}],
+  "notes": [{"file": "shop/discount.py", "line": "raise UnknownCode", "what": "...", "why": "...", "refs": ["f4"]}]
 }
 ```
 
@@ -96,5 +97,9 @@ Every run is told in three parts: WHY (what was asked, and the reason), WHAT CHA
   - `circle`: a part the user should look at (refs the edit of that file).
   - `bracket`: something you relied on but never said; the same words as the whole text of one of your `unverified_assumption` flags.
   - Do not use `strike`: it needs a check of claims this page does not have. An empty list is fine.
+- `notes`: at most 5, only for files with real logic changes (skip tests, docs and one-line edits). Each tells one changed block of a file one level below its lines; a reader opens it by clicking that block in the diff:
+  - `file`: a path from `run.files`; `line`: a few words copied exactly from one added or removed line of the block (a note whose words no changed line holds is dropped).
+  - `what`: one plain sentence, what this block does now, no code names. `why`: optional, your reason, in one sentence; the page marks it as your words, not checked.
+  - `refs`: the edit of that file, and the test run that exercises this block if one does. A run every note refs is not shown under any of them.
 
 `LUSEIT schema render` prints the full JSON schema, if you need it.
