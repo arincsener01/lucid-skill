@@ -1,11 +1,11 @@
-"""One run as the page draws it (LS-07): a headline, what needs the user, the agent's report
-checked, the plan, one picture, and views to open one at a time.
+"""One run as the page draws it (LS-07): a headline, why and the result, what the user must
+decide, what was not checked, the plan, one picture, and views to open one at a time.
 
 Everything here comes from facts luseit read or from the validated spec; a view the facts cannot
 back is left out, never filled in. Text from the agent and the model goes out as data, and the
 page prints it as plain text. Diffs stay out: the page asks /diff for a file when it opens it.
 
-Views are addressed by id: "map", "claims", "where", "impact", "summary", "file:<path>",
+Views are addressed by id: "map", "claims", "where", "impact", "file:<path>",
 "test:<fact id>", "need:<n>", and "part:<id>" for what a part of the picture opens.
 """
 
@@ -131,7 +131,16 @@ def _opener(changes, facts: dict, views: dict):
     return opens
 
 
-def _decision(flag, context: list[str]) -> dict:
+def _question(flag, language: str) -> str:
+    """The flag's text, ended with what the user is asked about it."""
+    text = flag.text.strip()
+    keep = flag.kind in ("out_of_scope", "plan_mismatch")
+    return f"{text}{'' if text.endswith(('.', '!', '?', '…')) else '.'} " + (
+        tr(language, "ask.keep") if keep else tr(language, "ask.ok")
+    )
+
+
+def _decision(flag, context: list[str], language: str) -> dict:
     """What the user can tell the agent about a flag. luseit never acts on the agent: each
     option is an instruction to copy."""
     text = flag.text
@@ -158,9 +167,9 @@ def _decision(flag, context: list[str]) -> dict:
         ]  # fmt: skip
     return {
         "kind": "decision",
-        "title": "Needs you",
+        "title": "Your decision",
         "takeaway": why,
-        "question": text,
+        "question": _question(flag, language),
         "context": context,
         "options": [{"label": a, "effect": b, "instr": c} for a, b, c in options],
         "refs": flag.refs,
@@ -237,10 +246,12 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         "run": row,
         "duration": duration(run.started_at, run.ended_at),
         "headline": short_title(run.prompt, language),
-        "summary": "",
+        "why": "",
+        "result": "",
         "marks": [],
         "status": None,
         "status_text": "",
+        "proof": "",
         "needs": [],
         "report": None,
         "checking": False,
@@ -297,8 +308,8 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         ] + [{"said": f.text, "tone": "unsaid", "ev": "", "refs": f.refs} for f in unsaid]
         views["claims"] = {
             "kind": "claims",
-            "title": "What the agent said vs what happened",
-            "takeaway": "Each claim against what the log shows.",
+            "title": "Not checked",
+            "takeaway": "What the agent relied on and never checked.",
             "rows": rows,
             "refs": sorted({r for row in rows for r in row["refs"]}),
         }
@@ -322,24 +333,11 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
     needs = sorted((f for f in flags if f.kind in NEEDS), key=lambda f: NEEDS.index(f.kind))
     for i, f in enumerate(needs):
         context = [facts[r]["summary"] for r in f.refs if r in facts]
-        views[f"need:{i}"] = _decision(f, context)
-        base["needs"].append({"text": f.text, "view": f"need:{i}"})
+        views[f"need:{i}"] = _decision(f, context, language)
+        base["needs"].append({"text": _question(f, language), "view": f"need:{i}"})
 
-    first_test = next(iter(t for t in views if t.startswith("test:")), None)
-    passed = sum(v.get("passed", False) for v in views.values() if v["kind"] == "test")
-    risky = next((f for f in flags if f.kind == "irreversible"), None)
-    tiles = [
-        ["outcome", first or base["headline"], "",
-         "map" if picture else "where" if changes else None],
-        ["proof", f"{passed} of {len(tests)} test runs passed" if tests else "No test ran",
-         "" if tests and passed == len(tests) else "warn", first_test],
-        ["decide", needs[0].text if needs else "Nothing", "warn" if needs else "",
-         "need:0" if needs else None],
-        ["risk", risky.text if risky else "No irreversible step seen", "warn" if risky else "",
-         "need:0" if risky else None],
-    ]  # fmt: skip
-    views["summary"] = {"kind": "brief", "title": "Manager summary",
-                        "takeaway": "The run in four lines.", "tiles": tiles}  # fmt: skip
+    passed = sum((t.get("data") or {}).get("status") == "passed" for t in tests)
+    base["proof"] = f"{passed} of {len(tests)} test runs passed" if tests else "No test ran"
 
     plan = extract(events)
     if plan.source != "none" and plan.steps:
@@ -360,9 +358,10 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
 
     used = {r for v in views.values() for r in v.get("refs", [])}
     base.update(
-        # The narrative's first sentence is the headline; why and the rest read below it.
+        # The narrative's first sentence is the headline; why and the rest (result) read below it.
         headline=first or base["headline"],
-        summary=" ".join(([spec.why.text] if spec and spec.why else []) + rest),
+        why=spec.why.text if spec and spec.why else "",
+        result=" ".join(rest),
         marks=[
             {"text": m.text, "kind": m.kind, "view": to}
             for m in marks
@@ -375,9 +374,8 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         lenses=[
             [label, v]
             for label, v in (
-                ("said vs done", "claims"),
+                ("not checked", "claims"),
                 ("what changes for users", "impact"),
-                ("manager summary", "summary"),
                 ("where to look", "where"),
             )
             if v in views

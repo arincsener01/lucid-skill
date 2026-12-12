@@ -189,7 +189,7 @@ Block = Annotated[
 
 class Mark(BaseModel):
     """A phrase of the page's text drawn by hand, one meaning per kind: underline =
-    proof, circle = look at this, strike = not true, bracket = never said. ("box" = needs you
+    proof, circle = look at this, strike = not true, bracket = never said. ("box" = your decision
     comes from the flags, never from here.) Its view is chosen from its refs by the page."""
 
     text: str  # copied from one sentence of narrative, why, impact or a flag

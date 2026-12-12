@@ -367,7 +367,7 @@
       "type": "object"
     },
     "Mark": {
-      "description": "A phrase of the page's text drawn by hand, one meaning per kind: underline =\nproof, circle = look at this, strike = not true, bracket = never said. (\"box\" = needs you\ncomes from the flags, never from here.) Its view is chosen from its refs by the page.",
+      "description": "A phrase of the page's text drawn by hand, one meaning per kind: underline =\nproof, circle = look at this, strike = not true, bracket = never said. (\"box\" = your decision\ncomes from the flags, never from here.) Its view is chosen from its refs by the page.",
       "properties": {
         "kind": {
           "enum": [

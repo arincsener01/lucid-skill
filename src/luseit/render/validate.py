@@ -144,7 +144,7 @@ def _marks(raw, narrative, why, impact, flags, ev: Evidence, drop) -> list[Mark]
     """Marks on phrases one sentence of the page's text really holds, backed by facts; an
     underline (proof) only on a run that passed, a bracket (never said) only on an assumption
     flag. A strike waits for the claims: the page checks it (web/page.py)."""
-    texts = SENTENCE_END.split(narrative.text)  # the page splits it into headline and summary
+    texts = SENTENCE_END.split(narrative.text)  # the page splits it into headline and result
     texts += [why.text] if why else []
     texts += [m.text for m in impact] + [f.text for f in flags if f.kind == "out_of_scope"]
     unsaid = [f.text for f in flags if f.kind == "unverified_assumption"]

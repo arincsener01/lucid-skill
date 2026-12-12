@@ -339,6 +339,8 @@ EN: dict[str, str] = {
     "fallback.changed.one": "Changed {n} file: {behavior} lines change behavior, {moved} moved.",
     "fallback.changed.other": "Changed {n} files: {behavior} lines change behavior, {moved} moved.",
     "fallback.none": "No files changed.",
+    "ask.keep": "Keep it?",
+    "ask.ok": "Is this OK?",
 }
 
 TR: dict[str, str] = {
@@ -661,6 +663,8 @@ TR: dict[str, str] = {
         "{n} dosya değişti: {behavior} satır davranışı değiştiriyor, {moved} taşındı."
     ),
     "fallback.none": "Hiçbir dosya değişmedi.",
+    "ask.keep": "Kalsın mı?",
+    "ask.ok": "Bu uygun mu?",
 }
 
 TABLES = {"en": EN, "tr": TR}

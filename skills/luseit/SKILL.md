@@ -72,12 +72,12 @@ Every run is told in three parts: WHY (what was asked, and the reason), WHAT CHA
 }
 ```
 
-- `narrative`: at most 3 short sentences and 360 characters, in this order: what you did; whether anything is wrong (checks passed or failed, or nothing checked it); what the user needs to do, if anything ("Nothing for you to do." in the answer's language is fine). It must make sense on its own.
+- `narrative`: at most 3 short sentences and 360 characters. The first is the page's headline: the outcome alone, at most 60 characters, no detail or "but". The rest is the page's "Result": whether anything is wrong (checks passed or failed, or nothing checked it), and what the user needs to do only if no flag says it.
 - `why`: one short line, what was missing or wanted, in the user's terms, usually backed by the prompt fact. `null` for a bug fix, where the `chain`'s cause says it.
 - `impact`: what changes in the product, at most 4 lines; `area` is `users`, `api`, `data`, `ops` or `risk`. Behavior the prompt did not ask for ends with "a behavior change you did not ask for" (in the answer's language).
 - `flags`: at most 3 one-line warnings worth the user's time:
-  - `out_of_scope`: you changed something the prompt did not ask for.
-  - `unverified_assumption`: you relied on something you never checked (no test, read or fetch backs it).
+  - `out_of_scope`: you changed something the prompt did not ask for. The page shows it as "Your decision" and ends it with a question ("Keep it?"): write a statement, not a question.
+  - `unverified_assumption`: you relied on something you never checked (no test, read or fetch backs it). The page lists it under "Not checked".
   - Never write `irreversible`, `plan_mismatch` or `false_claim`: the script adds those from the facts.
 - `block`: WHAT CHANGED as one picture, only when it shows the change more clearly than the narrative. Pick by the kind of work:
   - A few lines in one file, or anything the narrative says in full: `{"type": "none"}`. Never `none` for work over several files or steps.

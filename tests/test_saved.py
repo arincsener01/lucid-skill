@@ -33,10 +33,10 @@ def test_elk_comes_only_with_a_picture():
 
 
 def test_the_agents_words_stay_text():
-    page = {"headline": EVIL, "summary": EVIL, "views": {}}
+    page = {"headline": EVIL, "result": EVIL, "views": {}}
     text = page_file(page, {"a.py": {"path": "a.py", "lines": [["+", EVIL]], "cut": 0}})
     assert EVIL not in text and "<img" not in text.split("<title>")[1].split("</title>")[0]
     data = saved(text)
-    assert data["page"]["summary"] == EVIL and data["diffs"]["a.py"]["lines"] == [["+", EVIL]]
+    assert data["page"]["result"] == EVIL and data["diffs"]["a.py"]["lines"] == [["+", EVIL]]
     # the data ends at its own </script>: nothing of the agent's runs as a script
     assert text.count("</script>") == 2  # the data's and the page's own: none of the agent's

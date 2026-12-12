@@ -54,7 +54,6 @@ export type View = Base &
     | { kind: "where"; files: { path: string; gist: string; stat: string; view: string }[] }
     | { kind: "claims"; rows: { said: string; tone: "ok" | "bad" | "open" | "unsaid"; ev: string }[] }
     | { kind: "impact"; rows: { area: string; text: string }[] }
-    | { kind: "brief"; tiles: [string, string, string, string | null][] }
     | {
         kind: "decision";
         question: string;
@@ -69,10 +68,12 @@ export interface RunPage {
   run: RunRow;
   duration: string;
   headline: string;
-  summary: string;
-  marks: { text: string; kind: "underline" | "circle" | "strike" | "bracket"; view: string }[]; // phrases of the headline, the summary or a view
+  why: string;
+  result: string;
+  marks: { text: string; kind: "underline" | "circle" | "strike" | "bracket"; view: string }[]; // phrases of the headline, why, the result or a view
   status: string | null;
   status_text: string;
+  proof: string; // the test runs, counted from the log
   needs: { text: string; view: string }[];
   report: { hold: number; wrong: number; open: number; unsaid: number } | null;
   checking: boolean;

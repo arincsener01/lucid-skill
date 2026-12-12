@@ -108,26 +108,32 @@ export function App() {
 
 type Link = (to: string, ...kids: ReactNode[]) => ReactNode;
 
-// The run: what happened, what needs you, the agent's report checked, the plan, one picture.
+// The run: what happened, why and the result, your decision, what was not checked, the plan, one picture.
 function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: string) => void }) {
   const live = p.run.active;
   const state = live ? "running" : p.status_text || "finished";
+  const below = p.marks.filter((m) => !p.headline.includes(m.text)); // not drawn twice
   const picture = p.picture ? p.views[p.picture] : null;
   return (
     <>
-      <p className="meta">{[p.agent, p.harness, p.duration, state, p.checking && "checking claims…"].filter(Boolean).join(" · ")}</p>
+      <p className="meta">{[p.agent, p.harness, p.duration, state, p.proof, p.checking && "checking claims…"].filter(Boolean).join(" · ")}</p>
       <h1 tabIndex={-1}>{marked(p.headline, p.marks, link)}</h1>
-      {p.summary && <p className="summary">{marked(p.summary, p.marks.filter((m) => !p.headline.includes(m.text)), link)}</p>}
+      {(p.why || p.result) && (
+        <dl className="rows">
+          {p.why && <><dt className="lbl">Why</dt><dd>{marked(p.why, below, link)}</dd></>}
+          {p.result && <><dt className="lbl">Result</dt><dd>{marked(p.result, below, link)}</dd></>}
+        </dl>
+      )}
       {p.needs.map((n) => (
         <Mark key={n.view + n.text} kind="box" padding={[14, 0]} strokeWidth={1.4} className="need-box">
           <a className="need" href={href([n.view])} onClick={(e) => { e.preventDefault(); open(n.view); }}>
-            <span className="lbl">Needs you</span>
+            <span className="lbl">Your decision</span>
             <span className="q">{n.text}</span>
             <span className="arrow">→</span>
           </a>
         </Mark>
       ))}
-      {p.report && <p className="report">The agent's own report: {link("claims", reportText(p.report))}.</p>}
+      {p.report && <p className="report">Not checked: {link("claims", `${p.report.unsaid} assumption${p.report.unsaid === 1 ? "" : "s"}`)}</p>}
       {p.plan && <Plan plan={p.plan} link={link} />}
       {p.links.map((l) => (
         <p key={l.url} className="report">↗ {l.kind} <a className="go" href={safeUrl(l.url)} target="_blank" rel="noreferrer">{l.ref}</a></p>
@@ -165,17 +171,6 @@ function marked(text: string, marks: RunPage["marks"], link: Link): ReactNode[] 
     from = at + m.text.length;
   }
   return [...out, text.slice(from)];
-}
-
-function reportText(r: NonNullable<RunPage["report"]>): string {
-  const n = (k: number, one: string, many: string) => k > 0 && `${k} ${k > 1 ? many : one}`;
-  const parts = [
-    r.hold > 0 && `${r.hold} hold`,
-    n(r.wrong, "is wrong", "are wrong"),
-    n(r.open, "can't be checked", "can't be checked"),
-    n(r.unsaid, "was never said", "were never said"),
-  ].filter(Boolean) as string[];
-  return parts.join(", ").replace(/, ([^,]*)$/, " and $1") || "nothing to check";
 }
 
 function Plan({ plan, link }: { plan: NonNullable<RunPage["plan"]>; link: Link }) {
@@ -249,7 +244,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
                   : r.tone === "ok" ? <Mark kind="underline">{r.said}</Mark>
                   : r.said}
               </span>
-              <span className="ev">{r.tone === "unsaid" ? "Never said." : r.tone === "open" ? `Can't be checked. ${r.ev}` : r.ev}</span>
+              <span className="ev">{r.tone === "unsaid" ? "The agent did not check this." : r.tone === "open" ? `Can't be checked. ${r.ev}` : r.ev}</span>
             </li>
           ))}
         </ul>
@@ -259,15 +254,6 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
         <ul className="plain">
           {v.rows.map((r, i) => <li key={i}><span className="lbl">{r.area}</span><span>{marked(r.text, marks, link)}</span></li>)}
         </ul>
-      );
-    case "brief":
-      return (
-        <dl className="brief">
-          {v.tiles.map(([k, text, tone, to]) => {
-            const t = tone === "warn" ? <Mark kind="circle" padding={6}>{text}</Mark> : text;
-            return [<dt key={`${k}t`}>{k}</dt>, <dd key={`${k}d`}>{to ? link(to, t) : t}</dd>];
-          })}
-        </dl>
       );
     case "decision":
       return (
