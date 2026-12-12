@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Diagram } from "./Diagram";
 import { Mark, redrawMoved } from "./Mark";
 import type { FileDiff, RunPage, View } from "./types";
@@ -203,7 +203,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
     case "diagram":
       return <Diagram drawing={v.drawing} title={v.title} illustration={v.illustration} open={open} />;
     case "diff":
-      return <Diff file={v.file} binary={v.binary} />;
+      return <Diff file={v.file} binary={v.binary} link={link} />;
     case "test":
       return <p className="big">{t(v.passed ? "passed" : "not_passed")}</p>;
     case "where":
@@ -261,25 +261,54 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-// A file's diff, saved next to the run's data in the page.
-function Diff({ file, binary }: { file: string; binary: boolean }) {
+// A file's diff, saved next to the run's data in the page. A block with a note opens it below.
+function Diff({ file, binary, link }: { file: string; binary: boolean; link: Link }) {
+  const [shown, setShown] = useState<Record<number, boolean>>({});
   if (binary) return <p className="faint">{t("binary")}</p>;
   const diff = SAVED?.diffs[file] ?? { path: file, lines: [], cut: 0 };
+  const lines = diff.lines;
+  const toggle = (b: number) => setShown((s) => ({ ...s, [b]: !s[b] }));
   let n = 0;
+  let block = -1;
   return (
     <pre className="code">
-      {diff.lines.map(([mark, text], i) => {
+      {lines.map(([mark, text], i) => {
         const head = mark === " " && /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(text);
         if (head) {
           n = Number(head[1]);
           return <span key={i} className="ln hunk-head">{text}</span>;
         }
-        const t = mark === "+" ? "add" : mark === "-" ? "del" : "";
+        const kind = mark === "+" ? "add" : mark === "-" ? "del" : "";
+        const starts = kind && (i === 0 || lines[i - 1][0] === " ");
+        if (starts) block++;
+        const b = block;
+        const note = kind ? diff.notes?.[b] : undefined;
+        const ends = note && (i === lines.length - 1 || lines[i + 1][0] === " ");
         const pad = text.match(/^\s*/)![0];
         return (
-          <span key={i} className={`ln ${t}`}>
-            <i>{t === "del" ? "" : n++}</i><b>{t === "add" ? "+" : t === "del" ? "−" : ""}</b>{pad}<s>{text.slice(pad.length)}</s>
-          </span>
+          <Fragment key={i}>
+            <span className={`ln ${kind}${note ? " noted" : ""}${note && shown[b] ? " open" : ""}`}
+              {...(note && { onClick: () => toggle(b) })}>
+              <i>{kind === "del" ? "" : n++}</i><b>{kind === "add" ? "+" : kind === "del" ? "−" : ""}</b>{pad}<s>{text.slice(pad.length)}</s>
+            </span>
+            {ends && (
+              <button className="note-toggle" aria-expanded={!!shown[b]} onClick={() => toggle(b)}>
+                {shown[b] ? "▾" : "▸"} {t("note.open")}
+              </button>
+            )}
+            {ends && shown[b] && (
+              <span className="block-note">
+                <span className="row"><span className="lbl">{t("note.what")}</span><span>{note.what}</span></span>
+                {note.why && (
+                  <span className="row"><span className="lbl">{t("note.why")}</span>
+                    <span>{note.why} <span className="faint">({t("note.unchecked")})</span></span></span>
+                )}
+                {note.test && (
+                  <span className="row"><span className="lbl">{t("note.proof")}</span><span>{link(note.test, t("note.test"), " →")}</span></span>
+                )}
+              </span>
+            )}
+          </Fragment>
         );
       })}
       {diff.cut > 0 && <span className="ln faint">{t("more_lines", { n: diff.cut })}</span>}

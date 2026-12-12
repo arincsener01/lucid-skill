@@ -486,6 +486,43 @@
       "title": "Node",
       "type": "object"
     },
+    "Note": {
+      "description": "A changed block of a file told in words, one level below its lines (NAR-80). `line` is a\nfew words copied from one added or removed line: the page opens the note on that block.",
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "line": {
+          "title": "Line",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "what",
+        "refs"
+      ],
+      "title": "Note",
+      "type": "object"
+    },
     "Row": {
       "properties": {
         "cells": {
@@ -896,6 +933,14 @@
     },
     "narrative": {
       "$ref": "#/$defs/Sentence"
+    },
+    "notes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "title": "Notes",
+      "type": "array"
     },
     "tracked_mid_run": {
       "default": false,

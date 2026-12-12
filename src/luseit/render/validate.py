@@ -16,6 +16,7 @@ from luseit.render.spec import (
     Flag,
     ImpactLine,
     Mark,
+    Note,
     RenderSpec,
     Sentence,
     TreeNode,
@@ -25,6 +26,7 @@ from luseit.render.spec import (
 MAX_SENTENCES, MAX_CHARS = 3, 360
 MAX_IMPACT, MAX_FLAGS = 4, 3
 MAX_MARKS = 2  # more and the page gets busy
+MAX_NOTES = 5  # the blocks worth a sentence; the rest read as lines
 MAX_NODES = 5  # a big change is grouped by purpose, not by file; opening a node shows the rest
 MAX_PARTICIPANTS, MAX_CALLS = 4, 8  # a sequence that still fits a terminal
 MAX_GRAPH_NODES, MAX_EDGES, MAX_DEPTH = 8, 12, 2  # a graph that still reads in a terminal
@@ -85,6 +87,7 @@ def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
         flags=flags,
         block=block,
         marks=_marks(raw.get("marks"), narrative, why, impact, flags, ev, drop),
+        notes=_notes(raw.get("notes"), ev, drop),
         tracked_mid_run=bool(facts.get("tracked_mid_run")),  # from the facts, not the model
         language=language_code(raw.get("language")),
     )
@@ -188,6 +191,20 @@ def _items(raw, model, name: str, limit: int, ev: Evidence, drop) -> list:
         else:
             kept.append(obj)
     return kept
+
+
+def _notes(raw, ev: Evidence, drop) -> list[Note]:
+    """Notes on files this run changed; which block holds each one's line is checked against
+    the diff when the page is written (report.with_notes)."""
+    out = []
+    for n in _items(raw, Note, "notes", MAX_NOTES, ev, drop):
+        if reason := _files_problem([n.file], ev):
+            drop(f"notes[{n.file}]", reason)
+        elif len(n.line.strip()) < 3:
+            drop(f"notes[{n.file}]", "line: copy a few words of one changed line")
+        else:
+            out.append(n)
+    return out
 
 
 def _block(raw, ev: Evidence, drop, max_nodes: int):

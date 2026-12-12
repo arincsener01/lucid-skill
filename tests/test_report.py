@@ -241,3 +241,24 @@ def test_only_files_a_step_of_the_run_wrote_are_its_changes(tmp_path):
     assert {c.path: c.touched_by for c in own} == {"edited.txt": ["e1"], "built.txt": ["s1"]}
     assert notes == ["3 changed file(s) no step of this run wrote were left out"]
     assert own_changes(own, events, repo)[1] == []  # nothing left out: no note
+
+
+def test_a_note_opens_on_the_block_holding_its_line_with_a_test_run_of_its_own():
+    from luseit.render.spec import Note
+    from luseit.report import with_notes
+
+    lines = [(" ", "@@ -1,4 +1,6 @@"), (" ", "a"), ("+", "import webbrowser"), (" ", "b"),
+             ("-", "old = 1"), ("+", "if open_:"), ("+", "    webbrowser.open(url)")]  # fmt: skip
+    out = {"cli.py": {"path": "cli.py", "lines": lines, "cut": 0}}
+    page = {"views": {"test:f5": {}, "test:f6": {}}}
+    notes = [
+        Note(file="cli.py", line="webbrowser.open", what="Opens the page.", refs=["f5", "f6"]),
+        Note(file="cli.py", line="import webbrowser", what="Brings the browser in.", refs=["f5"]),
+        Note(file="cli.py", line="not in the diff", what="Nowhere.", refs=["f5"]),
+        Note(file="gone.py", line="x", what="No such diff.", refs=["f5"]),
+    ]
+    dropped = with_notes(out, notes, page)
+    got = out["cli.py"]["notes"]
+    assert got["1"] == {"what": "Opens the page.", "why": "", "test": "test:f6"}  # f5: every note's
+    assert got["0"]["test"] == ""
+    assert [d.path for d in dropped] == ["notes[cli.py]", "notes[gone.py]"]

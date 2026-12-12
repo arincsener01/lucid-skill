@@ -14,6 +14,8 @@ export interface FileDiff {
   path: string;
   lines: [string, string][]; // (" " | "+" | "-", text); a hunk header comes as " "
   cut: number;
+  // a changed block (a run of + / − lines, counted from 0) told in words (NAR-80)
+  notes?: Record<string, { what: string; why: string; test: string }>;
 }
 
 // A picture as data (src/luseit/web/drawing.py). view: what a part opens; null: nothing.
