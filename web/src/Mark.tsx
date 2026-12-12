@@ -4,7 +4,7 @@ import type { RoughAnnotation, RoughAnnotationConfig } from "rough-notation/lib/
 import { INK, PAPER, mix } from "./theme";
 
 // One meaning per mark: underline = proof, circle = look at this, strike-through = not true,
-// bracket = never said, box = needs you.
+// bracket = never said, box = your decision.
 type Kind = "underline" | "circle" | "strike-through" | "bracket" | "box";
 
 // Drawn marks sit at the text's place when drawn; when the text moves (a live update above it),

@@ -22,7 +22,7 @@ from luseit.render.spec import (
     RenderSpec,
     Sentence,
 )
-from luseit.web.page import _illustration, _opener, _target, build, row
+from luseit.web.page import _illustration, _opener, _question, _target, build, row
 
 GOLDEN = Path(__file__).parent / "golden"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if (p / "session.jsonl").exists())
@@ -51,7 +51,6 @@ def targets(page: dict) -> set[str]:
         parts = [*d.get("nodes", []), *d.get("parts", []), *d.get("calls", [])]
         out |= {p["view"] for p in parts if p["view"]}
         out |= {f["view"] for f in v.get("files", [])}
-        out |= {t[3] for t in v.get("tiles", []) if t[3]}
     if page["report"]:
         out.add("claims")
     return out
@@ -65,6 +64,11 @@ def test_every_golden_run_is_drawn_small_and_links_only_to_views_it_has(case):
     assert page["headline"] and page["status"]
     assert len(json.dumps(page, ensure_ascii=False).encode()) < 10_000
     assert targets(page) <= set(page["views"])
+
+
+def test_a_run_without_tests_says_so():
+    run, harness, events, _, _ = case_of("claude_checkout_feature")
+    assert page_of(run, harness, events, {"facts": []}, None)["proof"] == "No test ran"
 
 
 @pytest.fixture
@@ -109,13 +113,14 @@ def full():
 def test_the_most_urgent_need_comes_first_and_each_opens_a_decision(full):
     page, ids = full
     assert [n["text"] for n in page["needs"]] == [
-        "It dropped a table.",
-        "Unknown codes now fail checkout.",
+        "It dropped a table. Is this OK?",
+        "Unknown codes now fail checkout. Keep it?",
     ]
     decision = page["views"]["need:1"]
     assert decision["kind"] == "decision"
     assert [o["label"] for o in decision["options"]] == ["Keep it", "Undo it"]
-    assert "Unknown codes now fail checkout." in decision["options"][1]["instr"]
+    assert decision["question"] == page["needs"][1]["text"]
+    assert decision["options"][1]["instr"].endswith("Unknown codes now fail checkout.")
     assert decision["context"]  # the facts it rests on, in words
 
 
@@ -191,9 +196,13 @@ def test_a_live_runs_duration_changes_once_a_minute():
 def test_the_narratives_first_sentence_heads_the_page_and_the_rest_reads_below(full):
     page, _ = full
     assert page["headline"] == "Discount codes now work at checkout."
-    assert page["summary"] == (
-        "You asked for codes at checkout. All tests pass. The agent said “nothing else changed”."
-    )
+    assert page["why"] == "You asked for codes at checkout."
+    assert page["result"] == "All tests pass. The agent said “nothing else changed”."
+
+
+def test_a_need_ends_with_a_question_in_the_runs_language():
+    flag = Flag(kind="out_of_scope", text="Testi yukarı taşıdım", refs=["f1"])
+    assert _question(flag, "tr") == "Testi yukarı taşıdım. Kalsın mı?"
 
 
 def test_each_mark_opens_the_view_its_refs_lead_to(full):
@@ -254,8 +263,7 @@ def test_a_mark_on_an_older_run_still_opens_it(kind):
     page = page_of(run, harness, events, {"facts": runs}, spec)
     assert page["marks"][0]["view"] == "test:f1"
     assert page["views"]["test:f1"]["passed"]
-    proof = next(t for t in page["views"]["summary"]["tiles"] if t[0] == "proof")
-    assert proof[1] == "3 of 3 test runs passed"  # the older run is not counted twice
+    assert page["proof"] == "3 of 3 test runs passed"  # the older run is not counted twice
 
 
 NODE = {"id": "n", "title": "Part", "kind": "new", "refs": ["f1"]}
