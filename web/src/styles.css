@@ -78,7 +78,7 @@ h2{font:400 clamp(23px,5vw,36px)/1.15 "Instrument Serif",serif;margin:clamp(16px
 .code .ln.hunk-head{padding-left:0}
 .code .ln i{display:inline-block;width:3ch;text-align:right;color:var(--ghost);font-style:normal;margin-right:12px}
 .code .ln b{display:inline-block;width:1.4ch;font-weight:400;color:var(--ink)}
-.code .ln.add{font-weight:600}
+.code .ln.add{font-weight:600;background:color-mix(in srgb,var(--ink) 9%,transparent);box-shadow:inset 2px 0 var(--ink)}
 .code .ln s{text-decoration:none}
 .code .ln.del{color:var(--faint)}.code .ln.del s{text-decoration:line-through;text-decoration-color:var(--faint)}
 .code.raw{color:var(--soft);padding:12px 0}
