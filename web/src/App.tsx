@@ -2,48 +2,24 @@ import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } fro
 import { Diagram } from "./Diagram";
 import { Mark, redrawMoved } from "./Mark";
 import type { FileDiff, RunPage, View } from "./types";
+import { t, useWords } from "./words";
 
-// One page, one run: `luseit open <run>` puts its id in the address. Without one, the newest
-// run of a followed agent. Choosing a run happens in the terminal.
-const RUN = new URLSearchParams(location.search).get("run") || "latest";
-const api = (part = "") => `/api/runs/${encodeURIComponent(RUN)}${part}`;
-// A run saved as a file (`luseit export`, LS-13): the page and its diffs are in it; no server.
+// One run, saved in the page itself by `luseit report`: the page and its diffs; no server.
 const SAVED: { page: RunPage; diffs: Record<string, FileDiff> } | null = JSON.parse(
   document.getElementById("luseit-run")?.textContent || "null",
 );
+useWords(SAVED?.page.ui);
+if (SAVED?.page.language) document.documentElement.lang = SAVED.page.language;
+const LEVELS = 5; // picture, part, file, lines, facts: one click is one level down (NAR-79)
 
 // #a,b,c: the trail of views opened, empty: the run itself. No transitions anywhere.
 const readTrail = () => location.hash.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
 const href = (t: string[]) => `#${t.map(encodeURIComponent).join(",")}`;
 
 export function App() {
-  const [page, setPage] = useState<RunPage | null>(SAVED?.page ?? null);
-  const [missing, setMissing] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const page = SAVED?.page ?? null;
   const [hash, setHash] = useState(readTrail);
   const [help, setHelp] = useState(false);
-
-  useEffect(() => {
-    if (SAVED) return;
-    const source = new EventSource(api("/events"));
-    source.addEventListener("run", (e) => {
-      setOffline(false);
-      const found: RunPage | null = JSON.parse((e as MessageEvent).data);
-      setMissing(!found);
-      if (found) setPage(found);
-    });
-    source.onerror = () => {
-      setOffline(true);
-      fetch("/api/health").then((r) => {
-        if (r.status === 401) {
-          setSignedOut(true);
-          source.close();
-        }
-      }, () => {});
-    };
-    return () => source.close();
-  }, []);
 
   useEffect(() => {
     const changed = () => setHash(readTrail());
@@ -61,7 +37,7 @@ export function App() {
     scrollTo(0, 0);
     document.querySelector<HTMLElement>("#page h1, #page h2")?.focus({ preventScroll: true });
   }, [at]);
-  useLayoutEffect(redrawMoved, [page, at, offline]);
+  useLayoutEffect(redrawMoved, [at]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -77,7 +53,6 @@ export function App() {
     return () => removeEventListener("keydown", key);
   }, [back]);
 
-  if (signedOut) return <main id="page"><p className="faint">Open the link luseit printed in your terminal.</p></main>;
   const link = (to: string, ...kids: ReactNode[]) => (
     <a className="go" href={href([...trail, to])} onClick={(e) => { e.preventDefault(); open(to); }}>{kids}</a>
   );
@@ -85,22 +60,22 @@ export function App() {
     <>
       <header className="top">
         <b>luseit</b>
-        <span>{page?.agent} <button onClick={() => setHelp((h) => !h)} aria-label="Keyboard shortcuts">?</button></span>
+        <span>{page?.agent} <button onClick={() => setHelp((h) => !h)} aria-label={t("shortcuts")}>?</button></span>
       </header>
       <main id="page">
-        {offline && <p className="faint small">Connection to luseit lost. Retrying…</p>}
         {!page ? (
-          <p className="faint">{missing ? "No such run. Pick one with `luseit`." : "Loading…"}</p>
+          <p className="faint">{t("no_run")}</p>
         ) : at ? (
-          <ViewPage page={page} id={at} parent={trail.length > 1 ? page.views[trail[trail.length - 2]].title : page.headline}
+          <ViewPage page={page} id={at} depth={trail.length}
+            parent={trail.length > 1 ? page.views[trail[trail.length - 2]].title : page.headline}
             back={back} link={link} open={open} />
         ) : (
           <Home page={page} link={link} open={open} />
         )}
-        <p className="hints">{at ? "j k move · enter open · q back" : "j k move · enter open"}</p>
+        <p className="hints">{t(at ? "keys.view" : "keys.home")}</p>
       </main>
       {help && (
-        <div id="help"><kbd>j k</kbd> move<br /><kbd>↵</kbd> open<br /><kbd>q</kbd> back<br /><kbd>?</kbd> close</div>
+        <div id="help"><kbd>j k</kbd> {t("key.move")}<br /><kbd>↵</kbd> {t("key.open")}<br /><kbd>q</kbd> {t("key.back")}<br /><kbd>?</kbd> {t("key.close")}</div>
       )}
     </>
   );
@@ -111,29 +86,29 @@ type Link = (to: string, ...kids: ReactNode[]) => ReactNode;
 // The run: what happened, why and the result, your decision, what was not checked, the plan, one picture.
 function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: string) => void }) {
   const live = p.run.active;
-  const state = live ? "running" : p.status_text || "finished";
+  const state = live ? t("running") : p.status_text || t("finished");
   const below = p.marks.filter((m) => !p.headline.includes(m.text)); // not drawn twice
   const picture = p.picture ? p.views[p.picture] : null;
   return (
     <>
-      <p className="meta">{[p.agent, p.harness, p.duration, state, p.proof, p.checking && "checking claims…"].filter(Boolean).join(" · ")}</p>
+      <p className="meta">{[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}</p>
       <h1 tabIndex={-1}>{marked(p.headline, p.marks, link)}</h1>
       {(p.why || p.result) && (
         <dl className="rows">
-          {p.why && <><dt className="lbl">Why</dt><dd>{marked(p.why, below, link)}</dd></>}
-          {p.result && <><dt className="lbl">Result</dt><dd>{marked(p.result, below, link)}</dd></>}
+          {p.why && <><dt className="lbl">{t("why")}</dt><dd>{marked(p.why, below, link)}</dd></>}
+          {p.result && <><dt className="lbl">{t("result")}</dt><dd>{marked(p.result, below, link)}</dd></>}
         </dl>
       )}
       {p.needs.map((n) => (
         <Mark key={n.view + n.text} kind="box" padding={[14, 0]} strokeWidth={1.4} className="need-box">
           <a className="need" href={href([n.view])} onClick={(e) => { e.preventDefault(); open(n.view); }}>
-            <span className="lbl">Your decision</span>
+            <span className="lbl">{t("decision")}</span>
             <span className="q">{n.text}</span>
             <span className="arrow">→</span>
           </a>
         </Mark>
       ))}
-      {p.report && <p className="report">Not checked: {link("claims", `${p.report.unsaid} assumption${p.report.unsaid === 1 ? "" : "s"}`)}</p>}
+      {p.report && <p className="report">{t("not_checked")}: {link("claims", t("assumptions", { n: p.report.unsaid }))}</p>}
       {p.plan && <Plan plan={p.plan} link={link} />}
       {p.links.map((l) => (
         <p key={l.url} className="report">↗ {l.kind} <a className="go" href={safeUrl(l.url)} target="_blank" rel="noreferrer">{l.ref}</a></p>
@@ -144,14 +119,12 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
           <Body view={picture} marks={p.marks} link={link} open={open} />
         </section>
       )}
-      {!p.status && <p className="faint">{p.run.followed ? "Waiting for the first steps…" : `Run \`luseit track ${p.agent}\` to see this run.`}</p>}
       {p.lenses.length > 0 && (
-        <nav className="lenses" aria-label="Read this run as">
-          <span className="lbl">Read it as</span>
+        <nav className="lenses" aria-label={t("read_as")}>
+          <span className="lbl">{t("read_as")}</span>
           {p.lenses.map(([name, id]) => <span key={id}>{link(id, name)}</span>)}
         </nav>
       )}
-      {!SAVED && p.status && <p className="faint small"><a href={api("/export")} download>Save this run as a file</a></p>}
     </>
   );
 }
@@ -178,7 +151,7 @@ function Plan({ plan, link }: { plan: NonNullable<RunPage["plan"]>; link: Link }
   const odd = plan.steps.filter((s) => s.note).length;
   return (
     <details className="plan">
-      <summary>The plan: {done} of {plan.steps.length} steps done{odd ? `, ${odd} not shown in the log` : ""}.</summary>
+      <summary>{t("plan", { done, n: plan.steps.length })}{odd ? t("plan.odd", { n: odd }) : ""}.</summary>
       <ol>
         {plan.steps.map((s, i) => (
           <li key={i} className={s.done ? "" : "faint"}>
@@ -192,26 +165,32 @@ function Plan({ plan, link }: { plan: NonNullable<RunPage["plan"]>; link: Link }
 }
 
 // A view: one thing, full attention.
-function ViewPage({ page, id, parent, back, link, open }: {
-  page: RunPage; id: string; parent: string; back: () => void; link: Link; open: (id: string) => void;
+function ViewPage({ page, id, depth, parent, back, link, open }: {
+  page: RunPage; id: string; depth: number; parent: string; back: () => void; link: Link; open: (id: string) => void;
 }) {
   const view = page.views[id];
   const refs = (view.refs ?? []).filter((r) => page.facts[r]);
+  const level = Math.min(depth, LEVELS);
   return (
     <>
-      <a href="#" className="back" onClick={(e) => { e.preventDefault(); back(); }}>← {parent}</a>
+      <p className="where-am-i">
+        <a href="#" className="back" onClick={(e) => { e.preventDefault(); back(); }}>← {parent}</a>
+        <span className="depth" role="img" aria-label={t("depth", { n: level, max: LEVELS })}>
+          {Array.from({ length: LEVELS }, (_, i) => <i key={i} className={i < level ? "on" : ""} />)}
+        </span>
+      </p>
       <h2 tabIndex={-1}>{view.title}</h2>
       <p className="takeaway">{view.takeaway}</p>
       <Body view={view} marks={page.marks} link={link} open={open} />
       {!!view.next?.length && (
         <nav className="next">
-          <span className="lbl">Go deeper</span>
+          <span className="lbl">{t("go_deeper")}</span>
           {view.next.filter(([, to]) => page.views[to]).map(([label, to]) => <span key={to}>{link(to, label, " →")}</span>)}
         </nav>
       )}
       {refs.length > 0 && (
         <details className="facts">
-          <summary>Based on {refs.length} verified fact{refs.length > 1 ? "s" : ""}</summary>
+          <summary>{t("facts", { n: refs.length })}</summary>
           <ul>{refs.map((r) => <li key={r}><span className="lbl">{page.facts[r][0].replace(/_/g, " ")}</span>{page.facts[r][1]}</li>)}</ul>
         </details>
       )}
@@ -226,7 +205,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
     case "diff":
       return <Diff file={v.file} binary={v.binary} />;
     case "test":
-      return <p className="big">{v.passed ? "Passed" : "Did not pass"}</p>;
+      return <p className="big">{t(v.passed ? "passed" : "not_passed")}</p>;
     case "where":
       return (
         <ul className="plain files">
@@ -244,7 +223,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
                   : r.tone === "ok" ? <Mark kind="underline">{r.said}</Mark>
                   : r.said}
               </span>
-              <span className="ev">{r.tone === "unsaid" ? "The agent did not check this." : r.tone === "open" ? `Can't be checked. ${r.ev}` : r.ev}</span>
+              <span className="ev">{r.tone === "unsaid" ? t("unsaid") : r.tone === "open" ? `${t("cannot_check")} ${r.ev}` : r.ev}</span>
             </li>
           ))}
         </ul>
@@ -267,7 +246,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
               {o.instr && <Copy text={o.instr} />}
             </section>
           ))}
-          <p className="faint small">luseit never acts on the agent. Copy an instruction and send it yourself.</p>
+          <p className="faint small">{t("never_acts")}</p>
         </>
       );
   }
@@ -277,23 +256,15 @@ function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <button className="copy" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true), () => {})}>
-      {done ? "Copied — paste it to the agent" : "Copy instruction"}
+      {t(done ? "copied" : "copy")}
     </button>
   );
 }
 
-// A file's diff is not in the run's data: it is asked for when its view opens.
+// A file's diff, saved next to the run's data in the page.
 function Diff({ file, binary }: { file: string; binary: boolean }) {
-  const [diff, setDiff] = useState<FileDiff | null>(null);
-  useEffect(() => {
-    if (binary) return;
-    if (SAVED) return setDiff(SAVED.diffs[file] ?? { path: file, lines: [], cut: 0 });
-    fetch(api(`/diff?${new URLSearchParams({ path: file })}`))
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setDiff, () => {});
-  }, [file, binary]);
-  if (binary) return <p className="faint">A binary file: no lines to show.</p>;
-  if (!diff) return <p className="faint">…</p>;
+  if (binary) return <p className="faint">{t("binary")}</p>;
+  const diff = SAVED?.diffs[file] ?? { path: file, lines: [], cut: 0 };
   let n = 0;
   return (
     <pre className="code">
@@ -311,7 +282,7 @@ function Diff({ file, binary }: { file: string; binary: boolean }) {
           </span>
         );
       })}
-      {diff.cut > 0 && <span className="ln faint">… {diff.cut} more lines</span>}
+      {diff.cut > 0 && <span className="ln faint">{t("more_lines", { n: diff.cut })}</span>}
     </pre>
   );
 }

@@ -18,7 +18,7 @@ from datetime import datetime
 
 from luseit.facts.irreversible import reversibility
 from luseit.git.diff import FileChange
-from luseit.i18n import tr
+from luseit.i18n import TABLES, tr, ui
 from luseit.models import Message, ToolCall
 from luseit.narrate import gist
 from luseit.plan.check import check
@@ -40,10 +40,9 @@ NEEDS = ("irreversible", "false_claim", "out_of_scope", "plan_mismatch")  # most
 # The notes a run's status needs; "live" needs none.
 STATUS = {"basic": "status.basic", "paused": "status.paused", "finishing": "finishing",
           "waiting": "waiting"}  # fmt: skip
-FILE_STATUS = {"A": "new", "M": "changed", "D": "deleted", "R": "renamed"}
 MAX_NEXT = 3  # a part's files one level down; the rest are in "where"
 # not now_calls: a word in parentheses in prose reads as a call, too noisy to show a reader
-EDITS = (("defines", "new"), ("changes", "changed"))
+EDITS = (("defines", "page.row.new"), ("changes", "page.row.changed"))
 
 
 def first_line(prompt: str) -> str:
@@ -88,10 +87,9 @@ def row(run: Run, language: str, status: str | None) -> dict:
     }
 
 
-def duration(start: datetime, end: datetime | None) -> str:
-    # Minutes only: a live run's page is sent again whenever this text changes.
+def duration(start: datetime, end: datetime | None, language: str = "en") -> str:
     minutes = int(((end or datetime.now(start.tzinfo)) - start).total_seconds() // 60)
-    return f"{minutes} min" if minutes else "under a minute"
+    return tr(language, "page.minutes", n=minutes) if minutes else tr(language, "page.minutes.zero")
 
 
 def _file_of(fact: dict) -> list[str]:
@@ -102,39 +100,39 @@ def _stat(change) -> str:
     return f"+{change.added} −{change.removed}"
 
 
-def _gist(change) -> str:
-    return FILE_STATUS.get(change.status, change.status)
+def _gist(change, language: str = "en") -> str:
+    status = f"page.gist.{change.status}"
+    return tr(language, status) if status in TABLES["en"] else change.status
 
 
-def _files(changes) -> list[dict]:
+def _files(changes, language: str = "en") -> list[dict]:
     return [
-        {"path": c.path, "gist": _gist(c), "stat": _stat(c), "view": f"about:{c.path}"}
+        {"path": c.path, "gist": _gist(c, language), "stat": _stat(c), "view": f"about:{c.path}"}
         for c in changes
     ]
 
 
-def _about(c: FileChange, calls: dict[str, ToolCall]) -> dict:
+def _about(c: FileChange, calls: dict[str, ToolCall], language: str = "en") -> dict:
     """A file one level above its lines: the names its edits define and change (read from the
     diff, so hints: narrate.gist), and the agent's calls that wrote it."""
     names = gist(c)
-    rows = [{"area": label, "text": ", ".join(names[k]), "refs": []}
+    rows = [{"area": tr(language, label), "text": ", ".join(names[k]), "refs": []}
             for k, label in EDITS if k in names]  # fmt: skip
-    by = [calls[i] for i in c.touched_by if i in calls]
-    if by:
-        what = "edit" if by[-1].kind.value == "edit" else "shell command"
-        many = f"{len(by)} {what}s" if len(by) > 1 else f"a {what}"
-        at = by[-1].started_at.astimezone().strftime("%H:%M")
-        rows.append({"area": "written", "text": f"by {many}, last at {at}", "refs": []})
+    if by := [calls[i] for i in c.touched_by if i in calls]:
+        what = "edit" if by[-1].kind.value == "edit" else "shell"
+        text = tr(language, "page.written", by=tr(language, f"page.by.{what}", n=len(by)),
+                  at=by[-1].started_at.astimezone().strftime("%H:%M"))  # fmt: skip
+        rows.append({"area": tr(language, "page.row.written"), "text": text, "refs": []})
     return {
         "kind": "impact",
         "title": c.path,
-        "takeaway": f"{_gist(c)} · {_stat(c)}",
+        "takeaway": f"{_gist(c, language)} · {_stat(c)}",
         "rows": rows,
-        "next": [["Line by line", f"file:{c.path}"]],
+        "next": [[tr(language, "page.next.lines"), f"file:{c.path}"]],
     }
 
 
-def _opener(changes, facts: dict, views: dict):
+def _opener(changes, facts: dict, views: dict, language: str = "en"):
     """What a part of the picture opens, with the facts it rests on: the diff of its changed
     file, the list of them when there are more, else (a box) its test run. Nothing: None, and
     the page does not let it be clicked. A part's files are the ones it names, or the ones its
@@ -153,21 +151,22 @@ def _opener(changes, facts: dict, views: dict):
                 "kind": "impact",
                 "title": title,
                 "takeaway": sub,
-                "rows": [{"area": a, "text": t, "refs": []}
+                "rows": [{"area": tr(language, f"page.row.{a}"), "text": t, "refs": []}
                          for a, t in (("before", before), ("after", after)) if t],
                 "refs": refs,
                 "next": [[c.path, f"about:{c.path}"] for c in mine[:MAX_NEXT]]
-                + [["The test run", r] for r in runs[:1]],
+                + [[tr(language, "page.next.test"), r] for r in runs[:1]],
             }  # fmt: skip
             return f"part:{key}"
         if not mine:
             return next((f"test:{r}" for r in refs if tests and f"test:{r}" in views), None)
         if len(mine) == 1:
             c = mine[0]
-            view = {**views[f"about:{c.path}"], "takeaway": f"{c.path} · {_gist(c)} · {_stat(c)}"}
+            view = {**views[f"about:{c.path}"],
+                    "takeaway": f"{c.path} · {_gist(c, language)} · {_stat(c)}"}  # fmt: skip
         else:
-            view = {"kind": "where", "takeaway": f"{len(mine)} files changed.",
-                    "files": _files(mine)}  # fmt: skip
+            view = {"kind": "where", "takeaway": tr(language, "page.where.files", n=len(mine)),
+                    "files": _files(mine, language)}  # fmt: skip
         views[f"part:{key}"] = {**view, "title": title, "refs": refs}
         return f"part:{key}"
 
@@ -198,32 +197,17 @@ def _question(flag, language: str) -> str:
 def _decision(flag, context: list[str], language: str) -> dict:
     """What the user can tell the agent about a flag. luseit never acts on the agent: each
     option is an instruction to copy."""
-    text = flag.text
-    why = {
-        "irreversible": "This may not be undoable.",
-        "false_claim": "The agent's report says otherwise.",
-        "plan_mismatch": "This is not what the plan said.",
-    }.get(flag.kind, "You didn't ask for this.")
-    if flag.kind == "irreversible":
-        options = [
-            ("Check it before it goes on", "The agent stops and explains first.",
-             f"Stop before you go on: {text} Tell me what it changes and how to undo it."),
-        ]  # fmt: skip
-    elif flag.kind == "false_claim":
-        options = [
-            ("Ask for a correction", "The agent fixes the work or its report.",
-             f"Your report says something that isn't so: {text} Fix it, or correct the report."),
-        ]  # fmt: skip
-    else:
-        options = [
-            ("Keep it", "Nothing to send.", ""),
-            ("Undo it", "The agent takes it back out.",
-             f"Undo this, I didn't ask for it: {text}"),
-        ]  # fmt: skip
+    kind = flag.kind if flag.kind in ("irreversible", "false_claim", "plan_mismatch") else "other"
+    names = {"irreversible": ["check"], "false_claim": ["correct"]}.get(flag.kind, ["keep", "undo"])
+    word = lambda key, **kw: tr(language, f"page.decision.{key}", **kw)  # noqa: E731
+    options = [
+        (word(n), word(f"{n}.effect"), "" if n == "keep" else word(f"{n}.instr", text=flag.text))
+        for n in names
+    ]
     return {
         "kind": "decision",
-        "title": "Your decision",
-        "takeaway": why,
+        "title": word("title"),
+        "takeaway": word(f"why.{kind}"),
         "question": _question(flag, language),
         "context": context,
         "options": [{"label": a, "effect": b, "instr": c} for a, b, c in options],
@@ -231,31 +215,32 @@ def _decision(flag, context: list[str], language: str) -> dict:
     }
 
 
-def _test(fact: dict) -> dict:
+def _test(fact: dict, language: str = "en") -> dict:
     passed = (fact.get("data") or {}).get("status") == "passed"
     return {
         "kind": "test",
         "title": fact["summary"],
-        "takeaway": "It passed." if passed else "It did not pass.",
+        "takeaway": tr(language, "page.test.passed" if passed else "page.test.failed"),
         "passed": passed,
         "refs": [fact["id"]],
     }
 
 
-def _illustration(block) -> str:
+def _illustration(block, language: str = "en") -> str:
     """What the picture draws that no fact backs: the page says so under it."""
+    word = lambda key: tr(language, f"page.ill.{key}")  # noqa: E731
     if block.type in ("chain", "timeline"):
         steps = block.steps if block.type == "chain" else block.items
-        return "the arrows" if len(steps) > 1 else ""
+        return word("arrows") if len(steps) > 1 else ""
     if block.type == "before_after":
-        return "the frames and the arrow between them"
+        return word("frames_arrow")
     if block.type == "sequence":
         used = {p for m in block.messages for p in (m.sender, m.receiver)}
         return ", ".join(p for p in block.participants if p not in used)
     if block.type == "graph":
-        return "the frames" if block.groups else ""
+        return word("frames") if block.groups else ""
     if block.type == "tree":
-        return "the group names" if any(_made_up(c) for c in block.root.children) else ""
+        return word("groups") if any(_made_up(c) for c in block.root.children) else ""
     return ""
 
 
@@ -299,7 +284,9 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         "agent": run.agent_id,
         "harness": HARNESS.get(harness, harness),
         "run": row,
-        "duration": duration(run.started_at, run.ended_at),
+        "duration": duration(run.started_at, run.ended_at, language),
+        "language": language,
+        "ui": ui(language),
         "headline": short_title(run.prompt, language),
         "why": "",
         "result": "",
@@ -324,37 +311,37 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
 
     calls = {e.id: e for e in events if isinstance(e, ToolCall)}
     for c in changes:
-        views[f"about:{c.path}"] = _about(c, calls)
+        views[f"about:{c.path}"] = _about(c, calls, language)
         views[f"file:{c.path}"] = {
             "kind": "diff",
             "title": c.path,
-            "takeaway": f"{_gist(c)} · {_stat(c)}",
+            "takeaway": f"{_gist(c, language)} · {_stat(c)}",
             "file": c.path,
             "binary": c.binary,
         }
     if changes:
         views["where"] = {
             "kind": "where",
-            "title": "Where to look",
-            "takeaway": f"{len(changes)} file{'s' if len(changes) > 1 else ''} changed.",
-            "files": _files(changes),
+            "title": tr(language, "page.where.title"),
+            "takeaway": tr(language, "page.where.files", n=len(changes)),
+            "files": _files(changes, language),
         }
 
     tests = test_runs(run_facts)
-    views.update({f"test:{t['id']}": _test(t) for t in tests})
+    views.update({f"test:{t['id']}": _test(t, language) for t in tests})
 
     files = {c.path for c in changes}
-    picture = drawing(spec.block, _opener(changes, facts, views)) if spec else None
+    picture = drawing(spec.block, _opener(changes, facts, views, language)) if spec else None
     _own_runs(views)
     if picture:
         views["map"] = {
             "kind": "diagram",
-            "title": "What changed",
-            "takeaway": "The parts this run touched, and how they connect.",
+            "title": tr(language, "page.map.title"),
+            "takeaway": tr(language, "page.map.takeaway"),
             "drawing": picture,
-            "illustration": _illustration(spec.block),
+            "illustration": _illustration(spec.block, language),
             "refs": spec.narrative.refs,
-            "next": [["Where to look", "where"]] if changes else [],
+            "next": [[tr(language, "page.where.title"), "where"]] if changes else [],
         }
 
     claims = []  # no independent check (luseit's narrator/verify.py): the agent wrote the spec
@@ -366,8 +353,8 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         ] + [{"said": f.text, "tone": "unsaid", "ev": "", "refs": f.refs} for f in unsaid]
         views["claims"] = {
             "kind": "claims",
-            "title": "Not checked",
-            "takeaway": "What the agent relied on and never checked.",
+            "title": tr(language, "page.claims.title"),
+            "takeaway": tr(language, "page.claims.takeaway"),
             "rows": rows,
             "refs": sorted({r for row in rows for r in row["refs"]}),
         }
@@ -382,9 +369,12 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
     if spec and spec.impact:
         views["impact"] = {
             "kind": "impact",
-            "title": "What changes for users",
+            "title": tr(language, "page.impact.title"),
             "takeaway": spec.impact[0].text,
-            "rows": [{"area": m.area, "text": m.text, "refs": m.refs} for m in spec.impact],
+            "rows": [
+                {"area": ui(language).get(f"area.{m.area}", m.area), "text": m.text, "refs": m.refs}
+                for m in spec.impact
+            ],
             "refs": sorted({r for m in spec.impact for r in m.refs}),
         }
 
@@ -395,7 +385,11 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         base["needs"].append({"text": _question(f, language), "view": f"need:{i}"})
 
     passed = sum((t.get("data") or {}).get("status") == "passed" for t in tests)
-    base["proof"] = f"{passed} of {len(tests)} test runs passed" if tests else "No test ran"
+    base["proof"] = (
+        tr(language, "page.proof", passed=passed, total=len(tests))
+        if tests
+        else tr(language, "page.proof.none")
+    )
 
     plan = extract(events)
     if plan.source != "none" and plan.steps:
@@ -405,14 +399,14 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
             missing = step.evidence is not None and step.evidence.value == "missing"
             steps.append({
                 "text": s.text, "done": s.status.value == "completed",
-                "note": "the log doesn't show it" if missing else "", "view": to,
+                "note": tr(language, "page.plan.missing") if missing else "", "view": to,
             })  # fmt: skip
         base["plan"] = {"source": plan.source, "steps": steps}
 
     # A mark may rest on a run older than the latest ones shown above.
     marks, proof = spec.marks if spec else [], proof_runs(run_facts)
     for r in sorted({r for m in marks if m.kind == "underline" for r in m.refs} & proof):
-        views.setdefault(f"test:{r}", _test(facts[r]))
+        views.setdefault(f"test:{r}", _test(facts[r], language))
 
     used = {r for v in views.values() for r in v.get("refs", [])}
     base.update(
@@ -430,13 +424,7 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         checking=False,
         picture="map" if picture else "where" if changes else None,
         lenses=[
-            [label, v]
-            for label, v in (
-                ("not checked", "claims"),
-                ("what changes for users", "impact"),
-                ("where to look", "where"),
-            )
-            if v in views
+            [tr(language, f"page.lens.{v}"), v] for v in ("claims", "impact", "where") if v in views
         ],  # fmt: skip
         views=views,
         facts={r: [facts[r]["kind"], facts[r]["summary"]] for r in sorted(used) if r in facts},

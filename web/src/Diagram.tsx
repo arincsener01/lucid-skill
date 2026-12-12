@@ -4,6 +4,7 @@ import type { Drawable, Options } from "roughjs/bin/core";
 import { FONT, SMALL, TAG, TITLE, fontReady, layout, wrap, type Layout, type Point } from "./layout";
 import { INK, PAPER, mix } from "./theme";
 import type { Boxes, Sequence } from "./types";
+import { t } from "./words";
 
 // Drawn by hand, always the same way: the seed is fixed. Meaning is in the line, not in colour:
 // heavy and hatched = look at this, dashed = didn't change. Text is plain text, never markup.
@@ -56,7 +57,7 @@ function Part({ view, name, open, children }: {
 }) {
   if (!view) return <g>{children}</g>;
   return (
-    <g className="hot" tabIndex={0} role="link" aria-label={`${name} — open`} onClick={() => open(view)}
+    <g className="hot" tabIndex={0} role="link" aria-label={t("part_open", { name })} onClick={() => open(view)}
       onKeyDown={(e) => { if (e.key === "Enter") open(view); }}>
       {children}
     </g>
@@ -95,7 +96,7 @@ function Graph({ graph, title, room, open }: { graph: Boxes; title: string; room
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [same, room]);
 
-  if (failed) return <p className="faint">The picture could not be drawn.</p>;
+  if (failed) return <p className="faint">{t("picture_failed")}</p>;
   if (!laid) return null;
   return (
     <Picture title={title} width={laid.width} height={laid.height}>
@@ -182,14 +183,14 @@ function legend(d: Boxes | Sequence, illustration: string, listed: boolean): str
   const graph = d.type === "graph";
   const views = (graph ? d.nodes : listed ? d.calls : [...d.parts, ...d.calls]).map((p) => p.view).filter(Boolean) as string[];
   const tests = views.filter((v) => v.startsWith("test:")).length;
-  const what = tests === 0 ? "what changed" : tests === views.length ? "a test run" : "what changed or a test run";
+  const what = tests === 0 ? "change" : tests === views.length ? "test" : "both";
   return [
-    graph && d.nodes.some((n) => n.kind === "cause") && "Heavy outline: look at this.",
-    graph && d.nodes.some((n) => n.kind === "same") && "Dashed box: didn't change.",
-    graph && d.edges.some((e) => e.dashed) && "Dashed arrow: moved, or not a call.",
-    !graph && !listed && d.calls.some((c) => c.reply) && "Dashed arrow: a reply.",
-    views.length > 0 && `Underlined: opens ${what}.`,
-    illustration && `Illustration, no fact behind it: ${illustration}.`,
+    graph && d.nodes.some((n) => n.kind === "cause") && t("legend.cause"),
+    graph && d.nodes.some((n) => n.kind === "same") && t("legend.same"),
+    graph && d.edges.some((e) => e.dashed) && t("legend.moved"),
+    !graph && !listed && d.calls.some((c) => c.reply) && t("legend.reply"),
+    views.length > 0 && t(`legend.opens.${what}`),
+    illustration && t("legend.illustration", { what: illustration }),
   ].filter(Boolean).join("  ");
 }
 

@@ -1,6 +1,7 @@
 """One run as the page draws it (web/page.py): built from facts and the validated spec only."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from luseit.render.spec import (
     Flag,
     Graph,
     GraphNode,
+    Group,
     ImpactLine,
     Mark,
     RenderSpec,
@@ -35,9 +37,9 @@ def case_of(case: str):
     return run, harness, events, changes, facts.model_dump(mode="json")
 
 
-def page_of(run, harness, events, facts, spec, status="live", changes=()) -> dict:
-    return build(run, harness, facts, spec, status, list(changes), events, "en",
-                 row(run, "en", status))  # fmt: skip
+def page_of(run, harness, events, facts, spec, status="live", changes=(), language="en") -> dict:
+    return build(run, harness, facts, spec, status, list(changes), events, language,
+                 row(run, language, status))  # fmt: skip
 
 
 def targets(page: dict) -> set[str]:
@@ -69,6 +71,75 @@ def test_every_golden_run_is_drawn_small_and_links_only_to_views_it_has(case):
 def test_a_run_without_tests_says_so():
     run, harness, events, _, _ = case_of("claude_checkout_feature")
     assert page_of(run, harness, events, {"facts": []}, None)["proof"] == "No test ran"
+
+
+def full_page(language: str = "en"):
+    """The `full` run's page, in a language."""
+    run, harness, events, _, facts = case_of("claude_checkout_feature")
+    ids = [f["id"] for f in facts["facts"]]
+    test = next(f["id"] for f in facts["facts"] if f["kind"] == "test_run")
+    spec = RenderSpec(
+        narrative=Sentence(text="Kodlar çalışıyor. Testler geçti.", refs=[ids[0]]),
+        marks=[Mark(text="Testler geçti", kind="underline", refs=[test])],
+        why=Sentence(text="Kod alanı istedin.", refs=[ids[0]]),
+        impact=[ImpactLine(area="users", text="Bir kod alanı çıkıyor.", refs=[ids[1]])],
+        flags=[
+            Flag(kind="out_of_scope", text="Bilinmeyen kod ödemeyi durduruyor.", refs=[ids[1]]),
+            Flag(kind="irreversible", text="Bir tablo silindi.", refs=[ids[2]]),
+            Flag(kind="unverified_assumption", text="Kodlar sabit bir liste.", refs=[ids[1]]),
+        ],
+        block=Graph(
+            type="graph",
+            groups=[Group(id="g", title="Ödeme")],
+            nodes=[
+                GraphNode(id="api", title="API", kind="changed", refs=[ids[1]],
+                          files=["shop/api.py"], group="g", after="Kodu kabul ediyor."),
+                GraphNode(id="orders", title="Siparişler", kind="same", refs=[ids[1]]),
+            ],
+            edges=[Edge(source="api", target="orders", refs=[ids[1]])],
+        ),
+    )  # fmt: skip
+    change = FileChange(path="shop/api.py", status="M", added=6, removed=1)
+    return page_of(run, harness, events, facts, spec, changes=[change], language=language)
+
+
+def luseits_words(page: dict) -> list[str]:
+    """What luseit itself wrote on a page: titles, takeaways, labels, the proof line, its words."""
+    out = [page["proof"], page["duration"], *page["ui"].values(), *(n for n, _ in page["lenses"])]
+    for key, v in page["views"].items():
+        if not key.startswith(("file:", "test:", "about:")):
+            out.append(v["title"])
+        if key in ("map", "where", "claims") or key.startswith("need:"):
+            out.append(v["takeaway"])
+        out += [label for label, to in v.get("next", []) if not to.startswith("about:")]
+        out += [r["area"] for r in v.get("rows", []) if "area" in r]
+        out += [o[k] for o in v.get("options", []) for k in ("label", "effect")]
+        out += [v.get("illustration", "")]
+    return [w for w in out if w]
+
+
+def test_a_turkish_runs_page_has_no_english_of_luseits_own():
+    from luseit.i18n import EN, TR
+
+    english = {v for k, v in EN.items() if TR.get(k, v) != v and len(v) > 3}
+    left = [w for w in luseits_words(full_page("tr")) if w in english]
+    assert left == []
+    assert full_page("tr")["ui"]["why"] == "Neden" and full_page("en")["ui"]["why"] == "Why"
+
+
+def test_every_word_the_page_asks_for_is_in_the_table():
+    from luseit.i18n import ui
+
+    src = Path(__file__).parent.parent / "web" / "src"
+    code = "\n".join(p.read_text(encoding="utf-8") for p in src.glob("*.tsx"))
+    calls = re.findall(r"\bt\(([^(){}]*)", code)  # t("key"), t(x ? "a" : "b"), up to its vars
+    asked = {k for c in calls for k in re.findall(r'"([\w.]+)"', c)}
+    asked |= {
+        f"legend.opens.{w}" for w in ("change", "test", "both")
+    }  # built as legend.opens.${what}
+    words = ui("en")
+    missing = {k for k in asked if k not in words and f"{k}.one" not in words}
+    assert missing == set()
 
 
 @pytest.fixture
