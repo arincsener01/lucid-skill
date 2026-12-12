@@ -26,6 +26,7 @@ from luseit.render.spec import (
 MAX_SENTENCES, MAX_CHARS = 3, 360
 MAX_IMPACT, MAX_FLAGS = 4, 3
 MAX_MARKS = 2  # more and the page gets busy
+MAX_SHOTS, MAX_SHOT_KB = 4, 1536  # pictures make the file heavy
 MAX_NOTES = 5  # the blocks worth a sentence; the rest read as lines
 MAX_NODES = 5  # a big change is grouped by purpose, not by file; opening a node shows the rest
 MAX_PARTICIPANTS, MAX_CALLS = 4, 8  # a sequence that still fits a terminal
@@ -76,7 +77,9 @@ def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
     if narrative is None:
         return Validated(spec=fallback(facts, language), dropped=dropped, fallback=True, wish=wish)
 
-    impact = _items(raw.get("impact"), ImpactLine, "impact", MAX_IMPACT, ev, drop)
+    impact = _shots(
+        _items(raw.get("impact"), ImpactLine, "impact", MAX_IMPACT, ev, drop), facts, drop
+    )
     flags = _items(raw.get("flags"), Flag, "flags", MAX_FLAGS, ev, drop)
     block = _block(raw.get("block"), ev, drop, MAX_NODES)
     why = _why(raw.get("why"), block, ev, drop)
@@ -191,6 +194,31 @@ def _items(raw, model, name: str, limit: int, ev: Evidence, drop) -> list:
         else:
             kept.append(obj)
     return kept
+
+
+def _shots(impact: list[ImpactLine], facts: dict, drop) -> list[ImpactLine]:
+    """Only pictures the log holds, light enough, and at most MAX_SHOTS on the page."""
+    shots = {f["id"]: f for f in facts.get("facts", []) if f.get("kind") == "screenshot"}
+    kept = 0
+    for i, line in enumerate(impact):
+        for side in ("shot_before", "shot_after"):
+            fid = getattr(line, side)
+            if not fid:
+                continue
+            fact = shots.get(fid)
+            reason = (
+                f"{fid} is not a screenshot fact" if fact is None
+                else f"{fid} is {fact['data'].get('kb')} KB, limit {MAX_SHOT_KB}"
+                if (fact["data"].get("kb") or 0) > MAX_SHOT_KB
+                else f"over the limit of {MAX_SHOTS} pictures" if kept >= MAX_SHOTS
+                else None
+            )  # fmt: skip
+            if reason:
+                drop(f"impact[{i}].{side}", reason)
+                setattr(line, side, "")
+            else:
+                kept += 1
+    return impact
 
 
 def _notes(raw, ev: Evidence, drop) -> list[Note]:

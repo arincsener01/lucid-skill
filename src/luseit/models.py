@@ -36,6 +36,10 @@ class ToolCall(BaseModel):
     output_tail: str = ""  # last ~4 KB of output
     # It waits for another machine (web, MCP), so quiet alone does not mean it asks the user.
     slow: bool = Field(default=False, exclude=True)
+    # Pictures the result carried, as (media type, base64 data): a screenshot the agent took
+    # or read. Kept in memory for the page, never written to the facts.
+    images: list[tuple[str, str]] = Field(default=[], exclude=True)
+    tool: str = Field(default="", exclude=True)  # the tool's own name, for a picture's caption
 
 
 class Message(BaseModel):

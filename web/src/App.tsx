@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Diagram } from "./Diagram";
 import { Mark, redrawMoved } from "./Mark";
-import type { FileDiff, RunPage, View } from "./types";
+import type { FileDiff, RunPage, Shot, View } from "./types";
 import { t, useWords } from "./words";
 
 // One run, saved in the page itself by `luseit report`: the page and its diffs; no server.
@@ -41,7 +41,7 @@ export function App() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches("input, textarea")) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches("input, textarea") || document.querySelector("dialog[open]")) return;
       if ((e.key === "Escape" || e.key === "q") && readTrail().length) back();
       else if (e.key === "j" || e.key === "k") {
         const items = [...document.querySelectorAll<HTMLElement>("#page a.go, #page a.need, #page .hot, #page summary, #page button")];
@@ -231,7 +231,12 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
     case "impact":
       return (
         <ul className="plain">
-          {v.rows.map((r, i) => <li key={i}><span className="lbl">{r.area}</span><span>{marked(r.text, marks, link)}</span></li>)}
+          {v.rows.map((r, i) => (
+            <li key={i}>
+              <span className="lbl">{r.area}</span>
+              <span>{marked(r.text, marks, link)}{!!r.shots?.length && <Shots shots={r.shots} />}</span>
+            </li>
+          ))}
         </ul>
       );
     case "decision":
@@ -258,6 +263,31 @@ function Copy({ text }: { text: string }) {
     <button className="copy" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true), () => {})}>
       {t(done ? "copied" : "copy")}
     </button>
+  );
+}
+
+// Before / after screenshots side by side; a click shows one at full size, Esc closes it.
+function Shots({ shots }: { shots: Shot[] }) {
+  const [big, setBig] = useState<Shot | null>(null);
+  const ref = useCallback((d: HTMLDialogElement | null) => { if (d && !d.open) d.showModal(); }, []);
+  return (
+    <span className="shots">
+      {shots.map((s) => (
+        <figure key={s.label}>
+          <span className="lbl">{s.label}</span>
+          {s.src
+            ? <button className="shot" onClick={() => setBig(s)}><img src={s.src} alt={`${s.label}: ${s.caption}`} /></button>
+            : <span className="shot none">{s.caption}</span>}
+          {s.src && <figcaption>{s.caption}</figcaption>}
+        </figure>
+      ))}
+      {big && (
+        <dialog ref={ref} className="shot-big" onClose={() => setBig(null)} onClick={() => setBig(null)}>
+          <img src={big.src} alt={`${big.label}: ${big.caption}`} />
+          <button className="close" onClick={() => setBig(null)}>{t("shot.close")}</button>
+        </dialog>
+      )}
+    </span>
   );
 }
 
