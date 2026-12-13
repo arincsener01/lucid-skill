@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from luseit.adapters import codex
+from luseit.cost import Usage
 from luseit.facts.extract import build
 from luseit.facts.models import FactsDoc
 from luseit.git.baseline import EMPTY_TREE, Baseline, GitError, edited_repo, git, repo_root
@@ -23,7 +24,7 @@ from luseit.runs.segment import event_time
 from luseit.runs.watch import RunWatcher, collect
 from luseit.web.export import page_file
 from luseit.web.page import build as build_page
-from luseit.web.page import row
+from luseit.web.page import cost_line, row
 
 MAX_DIFF_LINES = 400  # per file, as luseit's server sent it
 # The prompt that only calls the skill: Claude Code's slash command block, or "/x" or "$x"
@@ -47,6 +48,9 @@ class Picked:
     until: datetime | None  # events after this are left out: the report's own steps
     changes: list[FileChange] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # The report's own model calls so far (the run asking for it, when that is a later one)
+    # and the model: the page says what luseit itself cost.
+    spent: tuple[str, Usage] | None = None
 
 
 def pick_run(runs: list[Run], run_id: str | None = None) -> Run:
@@ -93,6 +97,7 @@ def pick(log: Path, run_id: str | None = None, base: str | None = None,
     every = [e for evs in run_events.values() for e in evs]
     found = edited_repo(cwd, every) or (repo_root(cwd) if cwd else None)
     p = Picked(log, harness, run, events, Path(found) if found else None, None, until)
+    p.spent = _spent(watcher.tail.parser, runs[-1], run)
     if p.root is None:
         p.notes.append(NOT_A_REPO)
         return p
@@ -106,6 +111,15 @@ def pick(log: Path, run_id: str | None = None, base: str | None = None,
     p.changes, left_out = own_changes(p.changes, events, p.root)
     p.notes += left_out
     return p
+
+
+def _spent(parser, asking: Run, run: Run) -> tuple[str, Usage] | None:
+    """What the run asking for the report has cost so far. None when the work and the report
+    are one run ("add X, then report"): the two cannot be told apart."""
+    if asking.run_id == run.run_id:
+        return None
+    calls = [u for at, u in getattr(parser, "costs", {}).values() if at >= asking.started_at]
+    return (getattr(parser, "model", None) or "", sum(calls, Usage())) if calls else None
 
 
 def own_changes(changes: list[FileChange], events: list, root: Path):
@@ -196,6 +210,7 @@ def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
     status = "basic" if checked.fallback else "live"
     page = build_page(p.run, p.harness, facts, spec, status, p.changes, p.events, language,
                       row(p.run, language, status))  # fmt: skip
+    page["cost"] = cost_line(p.spent, language)
     out = diffs(p.changes, page)
     dropped = checked.dropped + with_notes(out, spec.notes, page)
     return page_file(page, out), dropped, checked.fallback

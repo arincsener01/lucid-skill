@@ -74,6 +74,20 @@ def links(events: list[Message | ToolCall]) -> list[tuple[str, str, str]]:
     return list(dict.fromkeys(found))
 
 
+def cost_line(spent, language: str) -> str:
+    """What luseit's own report cost, at API list prices: at least, as its last reply is
+    written after the page."""
+    if not spent:
+        return ""
+    model, used = spent
+    dot = lambda x: x.replace(".", tr(language, "page.decimal"))  # noqa: E731
+    if used.usd is None:
+        amount = tr(language, "page.cost.tokens", m=dot(f"{used.tokens / 1e6:.1f}"))
+    else:
+        amount = tr(language, "page.cost.usd", x=dot(f"{used.usd:.2f}"))
+    return tr(language, "page.cost", model=model or "?", amount=amount)
+
+
 def row(run: Run, language: str, status: str | None) -> dict:
     """The run as luseit's run list had it (server._row): what the page reads of it."""
     return {
@@ -478,7 +492,7 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         checking=False,
         picture="map" if picture else "where" if changes else None,
         lenses=[
-            [tr(language, f"page.lens.{v}"), v] for v in ("claims", "impact", "where") if v in views
+            [tr(language, f"page.lens.{v}"), v] for v in ("claims", "where") if v in views
         ],  # fmt: skip
         views=views,
         facts={r: [facts[r]["kind"], facts[r]["summary"]] for r in sorted(used) if r in facts},

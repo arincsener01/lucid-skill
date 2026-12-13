@@ -75,6 +75,7 @@ export interface RunPage {
   why: string;
   result: string;
   done?: string[]; // irreversible actions the user asked for
+  cost?: string; // what luseit's own report cost, in words
   marks: { text: string; kind: "underline" | "circle" | "strike" | "bracket"; view: string }[]; // phrases of the headline, why, the result or a view
   status: string | null;
   status_text: string;

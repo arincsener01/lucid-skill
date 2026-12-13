@@ -396,6 +396,10 @@ EN: dict[str, str] = {
         "Your report says something that isn't so: {text} Fix it, or correct the report."
     ),
     "page.asked": "{what}. You asked for it, by the agent's word.",
+    "page.cost": "this report: {model}, at least {amount}",
+    "page.cost.usd": "${x}",
+    "page.cost.tokens": "{m} M tokens",
+    "page.decimal": ".",
     "page.decision.fine": "It's fine",
     "page.decision.fine.effect": "Nothing to send.",
     "page.decision.revert": "Ask how to undo it",
@@ -462,6 +466,13 @@ EN: dict[str, str] = {
     "ui.shot.close": "Close",
     "ui.command": "the command",
     "ui.done": "done",
+    "ui.cost.note": (
+        "At API list prices: on a subscription you do not pay per token. "
+        "The report's last reply is not in it."
+    ),
+    "ui.impact.rows.one": "{n} line",
+    "ui.impact.rows.other": "{n} lines",
+    "ui.impact.shots": "with before / after pictures",
     "ui.note.open": "what was done here?",
     "ui.note.what": "what changed",
     "ui.note.why": "why",
@@ -851,6 +862,10 @@ TR: dict[str, str] = {
         "Raporun doğru olmayan bir şey söylüyor: {text} İşi ya da raporu düzelt."
     ),
     "page.asked": "{what}. Agent'a göre bunu sen istedin.",
+    "page.cost": "bu rapor: {model} ile en az {amount}",
+    "page.cost.usd": "{x} $",
+    "page.cost.tokens": "{m} M token",
+    "page.decimal": ",",
     "page.decision.fine": "Sorun yok",
     "page.decision.fine.effect": "Gönderecek bir şey yok.",
     "page.decision.revert": "Nasıl geri alınacağını sor",
@@ -916,6 +931,12 @@ TR: dict[str, str] = {
     "ui.shot.close": "Kapat",
     "ui.command": "komut",
     "ui.done": "yapıldı",
+    "ui.cost.note": (
+        "API liste fiyatıyla; abonelikte token başına ödenmez. Raporun son cevabı dahil değil."
+    ),
+    "ui.impact.rows.one": "{n} satır",
+    "ui.impact.rows.other": "{n} satır",
+    "ui.impact.shots": "önce / sonra görüntüsüyle",
     "ui.note.open": "burada ne yapıldı?",
     "ui.note.what": "ne değişti",
     "ui.note.why": "neden",

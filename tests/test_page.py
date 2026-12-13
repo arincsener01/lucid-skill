@@ -576,3 +576,9 @@ def test_an_irreversible_action_the_user_asked_for_is_told_as_done_not_asked_abo
     assert page["done"] == [
         "Değişiklikler ortak depoya gönderildi (git push). Agent'a göre bunu sen istedin."
     ]
+
+
+def test_what_changes_for_users_is_not_a_lens_any_more(full):
+    page, _ = full
+    assert "impact" in page["views"]  # the home links it under the Result instead
+    assert "impact" not in [v for _, v in page["lenses"]]
