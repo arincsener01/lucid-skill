@@ -114,6 +114,20 @@ class FactBuilder:
 
     def _call(self, c: ToolCall) -> None:
         ref = Ref(type=RefType.TOOL_CALL, id=c.id)
+        self._kind(c, ref)
+        source = ", ".join(self._rel(p) for p in c.paths) or c.tool or "a tool"
+        for i, (media, data) in enumerate(c.images):
+            self._fact(
+                FactKind.SCREENSHOT,
+                f"Saw a picture from {source}",
+                [Ref(type=RefType.TOOL_CALL, id=c.id, detail=str(i))],
+                c.ended_at or c.started_at,
+                media_type=media,
+                kb=len(data) * 3 // 4 // 1024,
+                source=source,
+            )
+
+    def _kind(self, c: ToolCall, ref: Ref) -> None:
         if c.kind is ToolKind.EDIT:
             paths = [self._rel(p) for p in c.paths]
             refs = [ref] + [Ref(type=RefType.FILE, id=p) for p in paths]

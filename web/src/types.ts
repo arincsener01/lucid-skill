@@ -55,7 +55,7 @@ export type View = Base &
     | { kind: "test"; passed: boolean }
     | { kind: "where"; files: { path: string; gist: string; stat: string; view: string }[] }
     | { kind: "claims"; rows: { said: string; tone: "ok" | "bad" | "open" | "unsaid"; ev: string }[] }
-    | { kind: "impact"; rows: { area: string; text: string }[] }
+    | { kind: "impact"; rows: { area: string; text: string; shots?: Shot[] }[] }
     | {
         kind: "decision";
         question: string;
@@ -88,3 +88,6 @@ export interface RunPage {
   facts: Record<string, [string, string]>; // id -> kind, summary
   links: { kind: string; ref: string; url: string }[];
 }
+
+// A screenshot under an impact line; src is empty when the screen was not captured (NAR-81).
+export type Shot = { label: string; src: string; caption: string };

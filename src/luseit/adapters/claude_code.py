@@ -38,6 +38,18 @@ def _text(content: str | list) -> str:
     return "\n".join(b.get("text", "") for b in content if isinstance(b, dict))
 
 
+def _images(content) -> list[tuple[str, str]]:
+    blocks = content if isinstance(content, list) else []
+    sources = [
+        b.get("source") or {} for b in blocks if isinstance(b, dict) and b.get("type") == "image"
+    ]
+    return [
+        (s.get("media_type", ""), s["data"])
+        for s in sources
+        if s.get("type") == "base64" and s.get("data")
+    ]
+
+
 def _exit_code(rec: dict, block: dict) -> int | None:
     if m := EXIT_CODE.match(_text(block.get("content", ""))):
         return int(m.group(1))
@@ -71,6 +83,7 @@ def _tool_call(block: dict, at: datetime) -> ToolCall:
         call.kind, call.target = ToolKind.WEB_SEARCH, args.get("query")
     elif name in SUBAGENT_TOOLS:
         call.kind, call.target = ToolKind.SUBAGENT, args.get("description")
+    call.tool = str(name or "")
     call.slow = name in ("WebFetch", "WebSearch") or str(name).startswith("mcp__")
     return call
 
@@ -162,6 +175,7 @@ class Parser:
                 call.ended_at = at
                 call.is_error = block.get("is_error")
                 call.output_tail = _text(block.get("content", ""))[-TAIL_CHARS:]
+                call.images = _images(block.get("content"))
                 if call.kind is ToolKind.SHELL:
                     call.exit_code = _exit_code(rec, block)
 

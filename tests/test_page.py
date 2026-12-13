@@ -471,3 +471,52 @@ def test_a_title_is_the_prompts_first_line_cut_at_a_word():
     assert short_title("") == "no prompt"
     long = short_title("word " * 20)
     assert long.endswith("…") and len(long) <= 40
+
+
+def test_a_screenshot_in_the_log_shows_under_its_impact_line():
+    from luseit.adapters.claude_code import Parser
+    from luseit.render.validate import validate
+
+    def rec(kind, content, s):
+        return json.dumps({"type": kind, "timestamp": f"2026-01-01T10:00:0{s}Z", "sessionId": "s",
+                           "message": {"role": kind, "content": content}})  # fmt: skip
+
+    png = {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0K"},
+    }
+    p = Parser()
+    for line in [
+        rec("user", "Make the button bigger", 0),
+        rec(
+            "assistant",
+            [{"type": "tool_use", "id": "t1", "name": "mcp__browser__screenshot", "input": {}}],
+            1,
+        ),
+        rec("user", [{"type": "tool_result", "tool_use_id": "t1", "content": [png]}], 2),
+    ]:
+        p.feed(line)
+    run, harness, *_ = case_of(CASES[0])
+    run = run.model_copy(update={"prompt": "Make the button bigger"})
+    facts = build_facts(run, "claude_code", p.events).model_dump(mode="json")
+    shot = next(f for f in facts["facts"] if f["kind"] == "screenshot")
+    assert shot["data"] == {
+        "media_type": "image/png",
+        "kb": 5 // 1024,
+        "source": "mcp__browser__screenshot",
+    }
+    assert "iVBOR" not in json.dumps(facts)  # the picture stays out of the facts
+
+    raw = {"narrative": {"text": "Bigger button.", "refs": [shot["id"]]},
+           "impact": [{"area": "users", "text": "The button is bigger.", "refs": [shot["id"]],
+                       "shot_after": shot["id"]},
+                      {"area": "users", "text": "Also this.", "refs": [shot["id"]],
+                       "shot_before": "f1"}]}  # fmt: skip
+    checked = validate(raw, facts)
+    assert [d.path for d in checked.dropped] == ["impact[1].shot_before"]  # f1 is the prompt
+    page = page_of(run, "claude_code", p.events, facts, checked.spec)
+    before, after = page["views"]["impact"]["rows"][0]["shots"]
+    assert before["src"] == "" and "not captured" in before["caption"]
+    assert after["src"] == "data:image/png;base64,iVBORw0K"
+    assert after["caption"].startswith("mcp__browser__screenshot · ")
+    assert page["views"]["impact"]["rows"][1]["shots"] == []

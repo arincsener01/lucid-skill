@@ -30,6 +30,7 @@ class FactKind(StrEnum):
     IRREVERSIBLE_ACTION = "irreversible_action"
     AGENT_MESSAGE = "agent_message"
     SUBAGENT = "subagent"
+    SCREENSHOT = "screenshot"  # a picture a tool's result carried (a screenshot, an image read)
 
 
 class RefType(StrEnum):

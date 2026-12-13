@@ -19,6 +19,9 @@ class ImpactLine(BaseModel):
     area: Literal["users", "api", "data", "ops", "risk"]
     text: str
     refs: Refs
+    # Ids of screenshot facts: how the screen looked before the run and after it (NAR-81).
+    shot_before: str = ""
+    shot_after: str = ""
 
 
 class Flag(BaseModel):

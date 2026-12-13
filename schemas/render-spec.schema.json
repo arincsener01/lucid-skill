@@ -363,6 +363,16 @@
           "title": "Refs",
           "type": "array"
         },
+        "shot_after": {
+          "default": "",
+          "title": "Shot After",
+          "type": "string"
+        },
+        "shot_before": {
+          "default": "",
+          "title": "Shot Before",
+          "type": "string"
+        },
         "text": {
           "title": "Text",
           "type": "string"

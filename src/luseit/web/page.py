@@ -274,6 +274,30 @@ def _target(mark, facts: dict, views: dict, proof: set[str]) -> str | None:
     return next((v for v in found if v in views), None)
 
 
+def _shots(line, facts: dict, events: list, language: str) -> list[dict]:
+    """The line's before / after pictures as the page shows them. An after with no before
+    says so: the old screen is gone once the run changed it."""
+    if not (line.shot_before or line.shot_after):
+        return []
+    calls = {e.id: e for e in events if isinstance(e, ToolCall)}
+    out = []
+    for side, fid in (("before", line.shot_before), ("after", line.shot_after)):
+        fact = facts.get(fid)
+        ref = fact["refs"][0] if fact else {}
+        call = calls.get(ref.get("id"))
+        label = tr(language, f"page.row.{side}")
+        if call is None or int(ref.get("detail") or 0) >= len(call.images):
+            if side == "before":
+                out.append({"label": label, "src": "", "caption": tr(language, "page.shot.none")})
+            continue
+        media, data = call.images[int(ref.get("detail") or 0)]
+        at = datetime.fromisoformat(fact["ts"]).astimezone().strftime("%H:%M")
+        name = fact["data"].get("source", "").rsplit("/", 1)[-1]  # a file's name, not its folder
+        out.append({"label": label, "src": f"data:{media};base64,{data}",
+                    "caption": f"{name} · {at}"})  # fmt: skip
+    return out
+
+
 def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: str,
           changes: list[FileChange], events: list, language: str, row: dict) -> dict:  # fmt: skip
     """One run's page from what luseit's Hub gave it, now passed in: the facts, the validated
@@ -372,7 +396,12 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
             "title": tr(language, "page.impact.title"),
             "takeaway": spec.impact[0].text,
             "rows": [
-                {"area": ui(language).get(f"area.{m.area}", m.area), "text": m.text, "refs": m.refs}
+                {
+                    "area": ui(language).get(f"area.{m.area}", m.area),
+                    "text": m.text,
+                    "refs": m.refs,
+                    "shots": _shots(m, facts, events, language),
+                }  # fmt: skip
                 for m in spec.impact
             ],
             "refs": sorted({r for m in spec.impact for r in m.refs}),

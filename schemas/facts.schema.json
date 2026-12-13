@@ -110,7 +110,8 @@
         "approval_request",
         "irreversible_action",
         "agent_message",
-        "subagent"
+        "subagent",
+        "screenshot"
       ],
       "title": "FactKind",
       "type": "string"
