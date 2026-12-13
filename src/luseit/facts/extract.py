@@ -34,6 +34,10 @@ from luseit.runs.segment import event_time
 
 MESSAGE_CHARS = 500
 COUNTS = re.compile(r"(\d+) (passed|failed)")
+# node --test writes its counts one to a line ("ℹ pass 4" with its own reporter, "# fail 1" in
+# TAP), and "✖ failing tests:" above the failures, which a `| tail` may leave alone.
+NODE_COUNTS = re.compile(r"^[ℹ#] (pass|fail) (\d+)\s*$", re.MULTILINE)
+NODE_FAILED = re.compile(r"^✖ failing tests:", re.MULTILINE)
 # shortcut: Claude Code's wording for a call the permission system stopped; a Codex denial
 # is not recognised yet.
 DENIED = re.compile(r"requires approval|doesn't want to proceed|user-rejected", re.IGNORECASE)
@@ -187,6 +191,11 @@ class FactBuilder:
             # (a check that breaks the code on purpose, then the real run).
             summaries = [line for line in c.output_tail.splitlines() if COUNTS.search(line)]
             counts = {m[2]: int(m[1]) for m in COUNTS.finditer(summaries[-1] if summaries else "")}
+            for m in NODE_COUNTS.finditer(c.output_tail):  # the last of each wins
+                counts[m[1] + "ed"] = int(m[2])
+            if NODE_FAILED.search(c.output_tail):
+                # shortcut: at least one; the count may be cut off by a `| tail`
+                counts["failed"] = counts.get("failed") or 1
             tally = ", ".join(f"{counts[k]} {k}" for k in ("passed", "failed") if k in counts)
             if counts.get("failed"):  # the output says so, whatever the exit code: `| tail` is 0
                 status = "failed"

@@ -19,7 +19,7 @@ TEST_PATH = re.compile(
     re.IGNORECASE,
 )
 TEST_COMMAND = re.compile(
-    r"\b(pytest|unittest|tox|nox|jest|vitest|mocha|rspec|phpunit|go test|cargo test|"
+    r"\b(pytest|unittest|tox|nox|jest|vitest|mocha|rspec|phpunit|go test|cargo test|node --test|"
     r"dotnet test|(npm|yarn|pnpm|bun) (run )?test|mvn (\S+ )*test|gradlew? (\S+ )*test)\b",
     re.IGNORECASE,
 )

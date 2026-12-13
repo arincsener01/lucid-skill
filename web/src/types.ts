@@ -59,7 +59,7 @@ export type View = Base &
     | {
         kind: "decision";
         question: string;
-        context: string[];
+        command: string;  // where an irreversible action was found
         options: { label: string; effect: string; instr: string }[];
       }
   );

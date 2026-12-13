@@ -181,3 +181,19 @@ def test_a_test_run_that_reports_failures_failed_whatever_its_exit_code():
                      output_tail="F....\n1 failed, 4 passed in 0.05s")  # fmt: skip
     [fact] = b.add(piped)
     assert fact.data["status"] == "failed" and fact.summary.endswith("failed (4 passed, 1 failed)")
+
+
+@pytest.mark.parametrize(
+    ("out", "status", "counts"),
+    [
+        ("ℹ tests 4\nℹ pass 4\nℹ fail 0\nℹ duration_ms 80", "passed", {"passed": 4, "failed": 0}),
+        ("# pass 3\n# fail 1", "failed", {"passed": 3, "failed": 1}),
+        # `| tail -8` kept the failures but not the counts: still a failed run
+        ("ℹ todo 0\n\n✖ failing tests:\n\ntest at tests:1:1\n✖ tests", "failed", {"failed": 1}),
+    ],
+)
+def test_node_test_runs_are_read_from_their_own_output(out, status, counts):
+    b = FactBuilder(make_run(), "claude_code", "/r")
+    [fact] = b.add(shell(1, 1, "npm test 2>&1 | tail -8", out=out))
+    assert fact.data["status"] == status
+    assert {k: fact.data[k] for k in ("passed", "failed") if k in fact.data} == counts

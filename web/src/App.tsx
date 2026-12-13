@@ -236,7 +236,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
       return (
         <>
           <p className="question">{marked(v.question, marks, link)}</p>
-          {v.context.length > 0 && <div className="context">{v.context.map((c, i) => <p key={i}>{c}</p>)}</div>}
+          {v.command && <pre className="cmd" aria-label={t("command")}>{v.command}</pre>}
           {v.options.map((o, i) => (
             <section key={i} className="option">
               <p className="opt"><span>{String.fromCharCode(65 + i)}</span>{o.label}</p>
