@@ -395,6 +395,21 @@ EN: dict[str, str] = {
     "page.decision.correct.instr": (
         "Your report says something that isn't so: {text} Fix it, or correct the report."
     ),
+    "page.decision.fine": "It's fine",
+    "page.decision.fine.effect": "Nothing to send.",
+    "page.decision.revert": "Ask how to undo it",
+    "page.decision.revert.effect": "The agent explains how, and does nothing before you say so.",
+    "page.decision.revert.instr": (
+        "How could we undo this? Explain first, do nothing before I say so: {text}"
+    ),
+    "page.irr.git_push": "The changes were sent to the shared repository (git push)",
+    "page.irr.force": "The history in the shared repository was overwritten (git push --force)",
+    "page.irr.git_discard": "Changes that were never saved in git were thrown away",
+    "page.irr.migration": "The database's structure was changed (a migration ran)",
+    "page.irr.sql_drop": "A table or data was deleted from the database",
+    "page.irr.rm_rf": "Files were deleted for good",
+    "page.irr.deploy": "A version was put live (deploy)",
+    "page.irr.publish": "A package was published",
     "page.decision.keep": "Keep it",
     "page.decision.keep.effect": "Nothing to send.",
     "page.decision.undo": "Undo it",
@@ -444,6 +459,7 @@ EN: dict[str, str] = {
     "ui.legend.illustration": "Illustration, no fact behind it: {what}.",
     "page.shot.none": "The screen before the change was not captured.",
     "ui.shot.close": "Close",
+    "ui.command": "the command",
     "ui.note.open": "what was done here?",
     "ui.note.what": "what changed",
     "ui.note.why": "why",
@@ -832,6 +848,21 @@ TR: dict[str, str] = {
     "page.decision.correct.instr": (
         "Raporun doğru olmayan bir şey söylüyor: {text} İşi ya da raporu düzelt."
     ),
+    "page.decision.fine": "Sorun yok",
+    "page.decision.fine.effect": "Gönderecek bir şey yok.",
+    "page.decision.revert": "Nasıl geri alınacağını sor",
+    "page.decision.revert.effect": "Agent yolunu anlatır, sen söylemeden hiçbir şey yapmaz.",
+    "page.decision.revert.instr": (
+        "Bunu nasıl geri alabiliriz? Önce açıkla, ben söylemeden bir şey yapma: {text}"
+    ),
+    "page.irr.git_push": "Değişiklikler ortak depoya gönderildi (git push)",
+    "page.irr.force": "Ortak depodaki geçmişin üstüne yazıldı (git push --force)",
+    "page.irr.git_discard": "Git'e hiç kaydedilmemiş değişiklikler silindi",
+    "page.irr.migration": "Veritabanının yapısı değiştirildi (migration çalıştı)",
+    "page.irr.sql_drop": "Veritabanından bir tablo ya da veri silindi",
+    "page.irr.rm_rf": "Dosyalar kalıcı olarak silindi",
+    "page.irr.deploy": "Bir sürüm yayına alındı (deploy)",
+    "page.irr.publish": "Bir paket yayımlandı",
     "page.decision.keep": "Kalsın",
     "page.decision.keep.effect": "Gönderecek bir şey yok.",
     "page.decision.undo": "Geri al",
@@ -880,6 +911,7 @@ TR: dict[str, str] = {
     "ui.legend.illustration": "Çizim, arkasında fact yok: {what}.",
     "page.shot.none": "Değişiklikten önceki ekran görüntülenmedi.",
     "ui.shot.close": "Kapat",
+    "ui.command": "komut",
     "ui.note.open": "burada ne yapıldı?",
     "ui.note.what": "ne değişti",
     "ui.note.why": "neden",

@@ -194,14 +194,21 @@ def _question(flag, language: str) -> str:
     )
 
 
-def _decision(flag, context: list[str], language: str) -> dict:
+def _decision(flag, act: dict | None, language: str) -> dict:
     """What the user can tell the agent about a flag. luseit never acts on the agent: each
-    option is an instruction to copy."""
+    option is an instruction to copy. An irreversible action shows the command it was found
+    in; once done, there is nothing left to stop, only to ask how it could be undone."""
     kind = flag.kind if flag.kind in ("irreversible", "false_claim", "plan_mismatch") else "other"
-    names = {"irreversible": ["check"], "false_claim": ["correct"]}.get(flag.kind, ["keep", "undo"])
+    data = (act or {}).get("data") or {}
+    done = ["fine", "revert"] if not data.get("pending") else ["check"]
+    names = {"irreversible": done, "false_claim": ["correct"]}.get(flag.kind, ["keep", "undo"])
     word = lambda key, **kw: tr(language, f"page.decision.{key}", **kw)  # noqa: E731
     options = [
-        (word(n), word(f"{n}.effect"), "" if n == "keep" else word(f"{n}.instr", text=flag.text))
+        (
+            word(n),
+            word(f"{n}.effect"),
+            "" if n in ("keep", "fine") else word(f"{n}.instr", text=flag.text),
+        )
         for n in names
     ]
     return {
@@ -209,7 +216,7 @@ def _decision(flag, context: list[str], language: str) -> dict:
         "title": word("title"),
         "takeaway": word(f"why.{kind}"),
         "question": _question(flag, language),
-        "context": context,
+        "command": data.get("detail", "") if flag.kind == "irreversible" else "",
         "options": [{"label": a, "effect": b, "instr": c} for a, b, c in options],
         "refs": flag.refs,
     }
@@ -409,8 +416,22 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
 
     needs = sorted((f for f in flags if f.kind in NEEDS), key=lambda f: NEEDS.index(f.kind))
     for i, f in enumerate(needs):
-        context = [facts[r]["summary"] for r in f.refs if r in facts]
-        views[f"need:{i}"] = _decision(f, context, language)
+        act = next(
+            (facts[r] for r in f.refs if facts.get(r, {}).get("kind") == "irreversible_action"),
+            None,
+        )
+        if act:  # in the reader's words, not the command line it was found in
+            data = act.get("data") or {}
+            key = (
+                "page.irr.force"
+                if data.get("detail") == "force push"
+                else f"page.irr.{data.get('rule')}"
+            )
+            if key in TABLES["en"]:
+                f = f.model_copy(update={"text": tr(language, key)})
+        views[f"need:{i}"] = _decision(f, act, language)
+        files = [p for r in f.refs for p in _file_of(facts.get(r, {})) if f"about:{p}" in views]
+        views[f"need:{i}"]["next"] = [[p, f"about:{p}"] for p in dict.fromkeys(files)][:MAX_NEXT]
         base["needs"].append({"text": _question(f, language), "view": f"need:{i}"})
 
     passed = sum((t.get("data") or {}).get("status") == "passed" for t in tests)
