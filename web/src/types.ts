@@ -74,6 +74,7 @@ export interface RunPage {
   headline: string;
   why: string;
   result: string;
+  done?: string[]; // irreversible actions the user asked for
   marks: { text: string; kind: "underline" | "circle" | "strike" | "bracket"; view: string }[]; // phrases of the headline, why, the result or a view
   status: string | null;
   status_text: string;

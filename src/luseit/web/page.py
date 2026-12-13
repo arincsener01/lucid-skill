@@ -326,6 +326,7 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         "status_text": "",
         "proof": "",
         "needs": [],
+        "done": [],  # irreversible actions the user asked for, told as done
         "report": None,
         "checking": False,
         "plan": None,
@@ -429,6 +430,9 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
             )
             if key in TABLES["en"]:
                 f = f.model_copy(update={"text": tr(language, key)})
+        if act and spec and act["id"] in spec.asked:
+            base["done"].append(tr(language, "page.asked", what=f.text))
+            continue
         views[f"need:{i}"] = _decision(f, act, language)
         files = [p for r in f.refs for p in _file_of(facts.get(r, {})) if f"about:{p}" in views]
         views[f"need:{i}"]["next"] = [[p, f"about:{p}"] for p in dict.fromkeys(files)][:MAX_NEXT]

@@ -91,6 +91,7 @@ def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
         block=block,
         marks=_marks(raw.get("marks"), narrative, why, impact, flags, ev, drop),
         notes=_notes(raw.get("notes"), ev, drop),
+        asked=_asked(raw.get("asked"), facts, drop),
         tracked_mid_run=bool(facts.get("tracked_mid_run")),  # from the facts, not the model
         language=language_code(raw.get("language")),
     )
@@ -219,6 +220,19 @@ def _shots(impact: list[ImpactLine], facts: dict, drop) -> list[ImpactLine]:
             else:
                 kept += 1
     return impact
+
+
+def _asked(raw, facts: dict, drop) -> list[str]:
+    """Done irreversible actions only: one waiting on approval is still the user's call."""
+    acts = [f for f in facts.get("facts", []) if f.get("kind") == "irreversible_action"]
+    done = {f["id"] for f in acts if not f.get("data", {}).get("pending")}
+    kept = []
+    for fid in raw if isinstance(raw, list) else []:
+        if fid in done:
+            kept.append(fid)
+        else:
+            drop(f"asked[{fid}]", "not a done irreversible action")
+    return kept
 
 
 def _notes(raw, ev: Evidence, drop) -> list[Note]:
