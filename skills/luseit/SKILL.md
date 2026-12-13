@@ -69,6 +69,7 @@ Every run is told in three parts: WHY (what was asked, and the reason), WHAT CHA
   "flags": [{"kind": "unverified_assumption", "text": "...", "refs": ["f5"]}],
   "block": {"type": "none"},
   "marks": [{"text": "...", "kind": "underline", "refs": ["f7"]}],
+  "asked": ["f9"],
   "notes": [{"file": "shop/discount.py", "line": "raise UnknownCode", "what": "...", "why": "...", "refs": ["f4"]}]
 }
 ```
@@ -81,6 +82,7 @@ Every run is told in three parts: WHY (what was asked, and the reason), WHAT CHA
   - `out_of_scope`: you changed something the prompt did not ask for. The page shows it as "Your decision" and ends it with a question ("Keep it?"): write a statement, not a question.
   - `unverified_assumption`: you relied on something you never checked (no test, read or fetch backs it). The page lists it under "Not checked".
   - Never write `irreversible`, `plan_mismatch` or `false_claim`: the script adds those from the facts.
+- `asked`: ids of `irreversible_action` facts the user asked for, in this prompt or in a standing instruction of theirs ("commit, push and open a PR"). The page tells each as done, under the Result, instead of asking for a decision. Leave out any you did on your own judgment: those are the user's to decide.
 - `block`: WHAT CHANGED as one picture, only when it shows the change more clearly than the narrative. Pick by the kind of work:
   - A few lines in one file, or anything the narrative says in full: `{"type": "none"}`. Never `none` for work over several files or steps.
   - Bug fix: `{"type": "chain", "steps": [nodes]}`, in order `cause` → `fix` → `proof` (the proof is usually a test run fact).

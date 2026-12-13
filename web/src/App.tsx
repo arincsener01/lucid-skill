@@ -92,10 +92,11 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
     <>
       <p className="meta">{[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}</p>
       <h1 tabIndex={-1}>{marked(p.headline, p.marks, link)}</h1>
-      {(p.why || p.result) && (
+      {(p.why || p.result || !!p.done?.length) && (
         <dl className="rows">
           {p.why && <><dt className="lbl">{t("why")}</dt><dd>{marked(p.why, below, link)}</dd></>}
           {p.result && <><dt className="lbl">{t("result")}</dt><dd>{marked(p.result, below, link)}</dd></>}
+          {p.done?.map((d) => <Fragment key={d}><dt className="lbl">{t("done")}</dt><dd>{d}</dd></Fragment>)}
         </dl>
       )}
       {p.needs.map((n) => (

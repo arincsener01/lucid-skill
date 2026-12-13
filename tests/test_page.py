@@ -555,3 +555,24 @@ def test_an_irreversible_action_is_told_in_words_and_its_command_shown_apart(lan
     assert "(git push)" in page["needs"][0]["text"]
     assert len(decision["options"]) == 2  # done: it's fine, or ask how it could be undone
     assert decision["options"][0]["instr"] == ""
+
+
+def test_an_irreversible_action_the_user_asked_for_is_told_as_done_not_asked_about():
+    from luseit.render.validate import validate
+
+    run, harness, events, changes, facts = case_of("claude_pending_approval")
+    act = next(f for f in facts["facts"] if f["kind"] == "irreversible_action")
+    say = {"narrative": {"text": "Cleaned up.", "refs": [act["id"]]}, "asked": [act["id"]]}
+    assert validate(say, facts).spec.asked == []  # it waits on approval: still the user's call
+
+    done = {**facts, "facts": [
+        {**f, "data": {**f["data"], "rule": "git_push", "pending": False}} if f is act else f
+        for f in facts["facts"]]}  # fmt: skip
+    checked = validate({**say, "asked": [act["id"], "f1"]}, done, "tr")
+    assert checked.spec.asked == [act["id"]] and [d.path for d in checked.dropped] == ["asked[f1]"]
+    page = page_of(run, harness, events, done, with_fact_flags(checked.spec, done),
+                   changes=changes, language="tr")  # fmt: skip
+    assert page["needs"] == []
+    assert page["done"] == [
+        "Değişiklikler ortak depoya gönderildi (git push). Agent'a göre bunu sen istedin."
+    ]

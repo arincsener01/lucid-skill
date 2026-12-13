@@ -395,6 +395,7 @@ EN: dict[str, str] = {
     "page.decision.correct.instr": (
         "Your report says something that isn't so: {text} Fix it, or correct the report."
     ),
+    "page.asked": "{what}. You asked for it, by the agent's word.",
     "page.decision.fine": "It's fine",
     "page.decision.fine.effect": "Nothing to send.",
     "page.decision.revert": "Ask how to undo it",
@@ -460,6 +461,7 @@ EN: dict[str, str] = {
     "page.shot.none": "The screen before the change was not captured.",
     "ui.shot.close": "Close",
     "ui.command": "the command",
+    "ui.done": "done",
     "ui.note.open": "what was done here?",
     "ui.note.what": "what changed",
     "ui.note.why": "why",
@@ -848,6 +850,7 @@ TR: dict[str, str] = {
     "page.decision.correct.instr": (
         "Raporun doğru olmayan bir şey söylüyor: {text} İşi ya da raporu düzelt."
     ),
+    "page.asked": "{what}. Agent'a göre bunu sen istedin.",
     "page.decision.fine": "Sorun yok",
     "page.decision.fine.effect": "Gönderecek bir şey yok.",
     "page.decision.revert": "Nasıl geri alınacağını sor",
@@ -912,6 +915,7 @@ TR: dict[str, str] = {
     "page.shot.none": "Değişiklikten önceki ekran görüntülenmedi.",
     "ui.shot.close": "Kapat",
     "ui.command": "komut",
+    "ui.done": "yapıldı",
     "ui.note.open": "burada ne yapıldı?",
     "ui.note.what": "ne değişti",
     "ui.note.why": "neden",

@@ -222,6 +222,9 @@ class RenderSpec(BaseModel):
     block: Block | None = None
     marks: list[Mark] = []
     notes: list[Note] = []
+    # Ids of irreversible_action facts the user asked for, by the agent's word: the page tells
+    # them as done, not as a decision.
+    asked: list[str] = []
     tracked_mid_run: bool = False
     # What the narrator would have drawn with a part luseit lacks. Logged, never shown: it
     # tells which part to build next.
