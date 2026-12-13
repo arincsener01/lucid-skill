@@ -10,7 +10,6 @@ const SAVED: { page: RunPage; diffs: Record<string, FileDiff> } | null = JSON.pa
 );
 useWords(SAVED?.page.ui);
 if (SAVED?.page.language) document.documentElement.lang = SAVED.page.language;
-const LEVELS = 5; // picture, part, file, lines, facts: one click is one level down (NAR-79)
 
 // #a,b,c: the trail of views opened, empty: the run itself. No transitions anywhere.
 const readTrail = () => location.hash.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
@@ -66,7 +65,7 @@ export function App() {
         {!page ? (
           <p className="faint">{t("no_run")}</p>
         ) : at ? (
-          <ViewPage page={page} id={at} depth={trail.length}
+          <ViewPage page={page} id={at}
             parent={trail.length > 1 ? page.views[trail[trail.length - 2]].title : page.headline}
             back={back} link={link} open={open} />
         ) : (
@@ -89,15 +88,29 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
   const state = live ? t("running") : p.status_text || t("finished");
   const below = p.marks.filter((m) => !p.headline.includes(m.text)); // not drawn twice
   const picture = p.picture ? p.views[p.picture] : null;
+  const impact = p.views.impact;
   return (
     <>
-      <p className="meta">{[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}</p>
+      <p className="meta">
+        {[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}
+        {p.cost && <> · <span title={t("cost.note")}>{p.cost}</span></>}
+      </p>
       <h1 tabIndex={-1}>{marked(p.headline, p.marks, link)}</h1>
-      {(p.why || p.result) && (
+      {(p.why || p.result || !!p.done?.length) && (
         <dl className="rows">
           {p.why && <><dt className="lbl">{t("why")}</dt><dd>{marked(p.why, below, link)}</dd></>}
           {p.result && <><dt className="lbl">{t("result")}</dt><dd>{marked(p.result, below, link)}</dd></>}
+          {p.done?.map((d) => <Fragment key={d}><dt className="lbl">{t("done")}</dt><dd>{d}</dd></Fragment>)}
         </dl>
+      )}
+      {impact?.kind === "impact" && (
+        <p className="impact-link">
+          {link("impact", `${impact.title} →`)}
+          <span className="faint">
+            {t("impact.rows", { n: impact.rows.length })}
+            {impact.rows.some((r) => r.shots?.some((s) => s.src)) && ` · ${t("impact.shots")}`}
+          </span>
+        </p>
       )}
       {p.needs.map((n) => (
         <Mark key={n.view + n.text} kind="box" padding={[14, 0]} strokeWidth={1.4} className="need-box">
@@ -165,20 +178,14 @@ function Plan({ plan, link }: { plan: NonNullable<RunPage["plan"]>; link: Link }
 }
 
 // A view: one thing, full attention.
-function ViewPage({ page, id, depth, parent, back, link, open }: {
-  page: RunPage; id: string; depth: number; parent: string; back: () => void; link: Link; open: (id: string) => void;
+function ViewPage({ page, id, parent, back, link, open }: {
+  page: RunPage; id: string; parent: string; back: () => void; link: Link; open: (id: string) => void;
 }) {
   const view = page.views[id];
   const refs = (view.refs ?? []).filter((r) => page.facts[r]);
-  const level = Math.min(depth, LEVELS);
   return (
     <>
-      <p className="where-am-i">
-        <a href="#" className="back" onClick={(e) => { e.preventDefault(); back(); }}>← {parent}</a>
-        <span className="depth" role="img" aria-label={t("depth", { n: level, max: LEVELS })}>
-          {Array.from({ length: LEVELS }, (_, i) => <i key={i} className={i < level ? "on" : ""} />)}
-        </span>
-      </p>
+      <a href="#" className="back" onClick={(e) => { e.preventDefault(); back(); }}>← {parent}</a>
       <h2 tabIndex={-1}>{view.title}</h2>
       <p className="takeaway">{view.takeaway}</p>
       <Body view={view} marks={page.marks} link={link} open={open} />
@@ -243,7 +250,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
       return (
         <>
           <p className="question">{marked(v.question, marks, link)}</p>
-          {v.context.length > 0 && <div className="context">{v.context.map((c, i) => <p key={i}>{c}</p>)}</div>}
+          {v.command && <pre className="cmd" aria-label={t("command")}>{v.command}</pre>}
           {v.options.map((o, i) => (
             <section key={i} className="option">
               <p className="opt"><span>{String.fromCharCode(65 + i)}</span>{o.label}</p>

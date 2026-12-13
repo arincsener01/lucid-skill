@@ -858,6 +858,14 @@
     }
   },
   "properties": {
+    "asked": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Asked",
+      "type": "array"
+    },
     "block": {
       "anyOf": [
         {

@@ -44,11 +44,13 @@ h2{font:400 clamp(23px,5vw,36px)/1.15 "Instrument Serif",serif;margin:clamp(16px
 .shot-big::backdrop{background:rgb(0 0 0/.75)}
 .shot-big img{display:block;max-width:94vw;max-height:88vh}
 .shot-big .close{margin-top:8px;font:500 13px Inter,system-ui,sans-serif;color:#fff;background:none;border:1px solid #fff8;border-radius:3px;padding:4px 10px;cursor:pointer}
-.where-am-i{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0}
-.depth{display:inline-flex;gap:4px;flex:none}.depth i{display:block;width:18px;height:3px;border-radius:2px;background:var(--hair)}.depth i.on{background:var(--ink)}
 .rows{display:grid;grid-template-columns:64px 1fr;gap:12px 16px;align-items:baseline;font-size:clamp(15px,2.4vw,18px);margin:0 0 var(--gap)}
 .rows dd{margin:0}
 .marked a.go{border:0}
+.plain .marked a.go{display:inline}
+.impact-link{margin:2px 0 34px;font-size:17px}
+.impact-link .faint{font-size:14px;margin-left:8px}  /* a marked phrase stays in its sentence */
+.cmd{font:13px/1.6 ui-monospace,Consolas,monospace;color:var(--soft);white-space:pre-wrap;word-break:break-all;border-left:2px solid var(--hair);padding:2px 0 2px 12px;margin:0 0 28px}
 .need-box{display:block;margin:0 0 var(--gap)}
 .need-box+.need-box{margin-top:calc(var(--gap) / -2)}
 .need{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:0;padding:2px 16px}

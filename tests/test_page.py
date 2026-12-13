@@ -192,7 +192,8 @@ def test_the_most_urgent_need_comes_first_and_each_opens_a_decision(full):
     assert [o["label"] for o in decision["options"]] == ["Keep it", "Undo it"]
     assert decision["question"] == page["needs"][1]["text"]
     assert decision["options"][1]["instr"].endswith("Unknown codes now fail checkout.")
-    assert decision["context"]  # the facts it rests on, in words
+    assert decision["command"] == ""  # only an irreversible action shows one
+    assert decision["next"] == []  # it rests on a read: no change to open
 
 
 def test_without_a_claim_check_only_the_unsaid_assumption_is_reported(full):
@@ -520,3 +521,64 @@ def test_a_screenshot_in_the_log_shows_under_its_impact_line():
     assert after["src"] == "data:image/png;base64,iVBORw0K"
     assert after["caption"].startswith("mcp__browser__screenshot · ")
     assert page["views"]["impact"]["rows"][1]["shots"] == []
+
+
+def test_a_decision_opens_the_change_it_is_about():
+    run, harness, events, changes, facts = case_of("claude_checkout_feature")
+    edit = next(f["id"] for f in facts["facts"] if f["kind"] == "edit" and "orders_api" in str(f))
+    spec = RenderSpec(
+        narrative=Sentence(text="Codes work.", refs=[edit]),
+        flags=[Flag(kind="out_of_scope", text="The orders API changed too.", refs=[edit])],
+    )
+    page = page_of(run, harness, events, facts, spec, changes=changes)
+    assert page["views"]["need:0"]["next"] == [["shop/orders_api.py", "about:shop/orders_api.py"]]
+
+
+@pytest.mark.parametrize("language", ["en", "tr"])
+def test_an_irreversible_action_is_told_in_words_and_its_command_shown_apart(language):
+    run, harness, events, changes, facts = case_of("claude_pending_approval")
+    spec = with_fact_flags(fallback(facts, language), facts)
+    page = page_of(run, harness, events, facts, spec, changes=changes, language=language)
+    need = page["needs"][0]["text"]
+    assert "git clean" not in need and "Irreversible" not in need  # no command line on the card
+    decision = page["views"][page["needs"][0]["view"]]
+    assert decision["command"] == "git clean -fdx"
+    assert len(decision["options"]) == 1  # it waits on approval: check it before it goes on
+
+    done = {**facts, "facts": [
+        {**f, "data": {**f["data"], "rule": "git_push", "detail": "git push origin main",
+                       "pending": False}} if f["kind"] == "irreversible_action" else f
+        for f in facts["facts"]]}  # fmt: skip
+    page = page_of(run, harness, events, done, with_fact_flags(fallback(done, language), done),
+                   changes=changes, language=language)  # fmt: skip
+    decision = page["views"][page["needs"][0]["view"]]
+    assert "(git push)" in page["needs"][0]["text"]
+    assert len(decision["options"]) == 2  # done: it's fine, or ask how it could be undone
+    assert decision["options"][0]["instr"] == ""
+
+
+def test_an_irreversible_action_the_user_asked_for_is_told_as_done_not_asked_about():
+    from luseit.render.validate import validate
+
+    run, harness, events, changes, facts = case_of("claude_pending_approval")
+    act = next(f for f in facts["facts"] if f["kind"] == "irreversible_action")
+    say = {"narrative": {"text": "Cleaned up.", "refs": [act["id"]]}, "asked": [act["id"]]}
+    assert validate(say, facts).spec.asked == []  # it waits on approval: still the user's call
+
+    done = {**facts, "facts": [
+        {**f, "data": {**f["data"], "rule": "git_push", "pending": False}} if f is act else f
+        for f in facts["facts"]]}  # fmt: skip
+    checked = validate({**say, "asked": [act["id"], "f1"]}, done, "tr")
+    assert checked.spec.asked == [act["id"]] and [d.path for d in checked.dropped] == ["asked[f1]"]
+    page = page_of(run, harness, events, done, with_fact_flags(checked.spec, done),
+                   changes=changes, language="tr")  # fmt: skip
+    assert page["needs"] == []
+    assert page["done"] == [
+        "Değişiklikler ortak depoya gönderildi (git push). Agent'a göre bunu sen istedin."
+    ]
+
+
+def test_what_changes_for_users_is_not_a_lens_any_more(full):
+    page, _ = full
+    assert "impact" in page["views"]  # the home links it under the Result instead
+    assert "impact" not in [v for _, v in page["lenses"]]

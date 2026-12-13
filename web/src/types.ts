@@ -59,7 +59,7 @@ export type View = Base &
     | {
         kind: "decision";
         question: string;
-        context: string[];
+        command: string;  // where an irreversible action was found
         options: { label: string; effect: string; instr: string }[];
       }
   );
@@ -74,6 +74,8 @@ export interface RunPage {
   headline: string;
   why: string;
   result: string;
+  done?: string[]; // irreversible actions the user asked for
+  cost?: string; // what luseit's own report cost, in words
   marks: { text: string; kind: "underline" | "circle" | "strike" | "bracket"; view: string }[]; // phrases of the headline, why, the result or a view
   status: string | null;
   status_text: string;
