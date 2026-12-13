@@ -88,9 +88,13 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
   const state = live ? t("running") : p.status_text || t("finished");
   const below = p.marks.filter((m) => !p.headline.includes(m.text)); // not drawn twice
   const picture = p.picture ? p.views[p.picture] : null;
+  const impact = p.views.impact;
   return (
     <>
-      <p className="meta">{[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}</p>
+      <p className="meta">
+        {[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}
+        {p.cost && <> · <span title={t("cost.note")}>{p.cost}</span></>}
+      </p>
       <h1 tabIndex={-1}>{marked(p.headline, p.marks, link)}</h1>
       {(p.why || p.result || !!p.done?.length) && (
         <dl className="rows">
@@ -98,6 +102,15 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
           {p.result && <><dt className="lbl">{t("result")}</dt><dd>{marked(p.result, below, link)}</dd></>}
           {p.done?.map((d) => <Fragment key={d}><dt className="lbl">{t("done")}</dt><dd>{d}</dd></Fragment>)}
         </dl>
+      )}
+      {impact?.kind === "impact" && (
+        <p className="impact-link">
+          {link("impact", `${impact.title} →`)}
+          <span className="faint">
+            {t("impact.rows", { n: impact.rows.length })}
+            {impact.rows.some((r) => r.shots?.some((s) => s.src)) && ` · ${t("impact.shots")}`}
+          </span>
+        </p>
       )}
       {p.needs.map((n) => (
         <Mark key={n.view + n.text} kind="box" padding={[14, 0]} strokeWidth={1.4} className="need-box">

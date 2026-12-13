@@ -262,3 +262,27 @@ def test_a_note_opens_on_the_block_holding_its_line_with_a_test_run_of_its_own()
     assert got["1"] == {"what": "Opens the page.", "why": "", "test": "test:f6"}  # f5: every note's
     assert got["0"]["test"] == ""
     assert [d.path for d in dropped] == ["notes[cli.py]", "notes[gone.py]"]
+
+
+def test_the_page_says_what_the_report_itself_cost_once_it_is_a_run_of_its_own():
+    from types import SimpleNamespace
+
+    from luseit.cost import Usage
+    from luseit.report import _spent
+    from luseit.web.page import cost_line
+
+    t0 = datetime(2026, 12, 14, tzinfo=UTC)
+    work = Run(run_id="s#1", agent_id="s", prompt="add codes", started_at=t0)
+    ask = Run(run_id="s#2", agent_id="s", prompt="/luseit", started_at=t0 + timedelta(minutes=5))
+    parser = SimpleNamespace(model="claude-opus-5-5", costs={
+        "m1": (t0 + timedelta(minutes=1), Usage(output=10, usd=1.5)),
+        "m2": (t0 + timedelta(minutes=6), Usage(cache_read=900, usd=0.3)),
+        "m3": (t0 + timedelta(minutes=7), Usage(output=20, usd=0.08)),
+    })  # fmt: skip
+    model, used = _spent(parser, ask, work)
+    assert model == "claude-opus-5-5" and round(used.usd, 2) == 0.38 and used.tokens == 920
+    assert _spent(parser, work, work) is None  # work and report in one run: not told apart
+    assert cost_line((model, used), "en") == "this report: claude-opus-5-5, at least $0.38"
+    assert cost_line((model, used), "tr") == "bu rapor: claude-opus-5-5 ile en az 0,38 $"
+    assert cost_line(("new-model", Usage(input=1_250_000, usd=None)), "tr").endswith("1,2 M token")
+    assert cost_line(None, "en") == ""
