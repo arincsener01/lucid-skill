@@ -12,8 +12,8 @@ from luseit.render.spec import TreeNode
 MAX_LABEL = 120  # a verdict's sentence can be long; the page wraps it
 
 # (key, title, what is behind it: files and fact refs each, may it open a test run instead,
-# and a node's own words one level down: its sub, before and after) -> the view it opens,
-# or None when there is nothing to open
+# a part's own words one level down: its sub, before and after, and how it works inside)
+# -> the view it opens, or None when there is nothing to open
 Opens = Callable[..., str | None]
 
 
@@ -77,6 +77,7 @@ def _node(id: str, part, opens: Opens, group: str | None = None, title: str = ""
             [(getattr(part, "files", []), part.refs)],
             True,
             tuple(getattr(part, k, "") for k in ("sub", "before", "after")),
+            getattr(part, "inside", None),
         ),
     }
 
@@ -116,12 +117,15 @@ def _tree(node: TreeNode, parent: str | None, opens: Opens, nodes: list, edges: 
 
 
 def _sequence(block, opens: Opens) -> dict:
-    """A part is only a name: it opens what the calls it makes and answers reach."""
-    parts = []
+    """A part opens what `parts` says of it; only a name, what its calls and answers reach."""
+    parts, told = [], {p.name: p for p in block.parts}
     for i, name in enumerate(block.participants):
         title = one_line(name)
         mine = [(m.files, m.refs) for m in block.messages if name in (m.sender, m.receiver)]
-        parts.append({"title": title, "view": opens(f"p{i}", title, mine, False)})
+        words, inside = ("", "", ""), None
+        if p := told.get(name):
+            mine, words, inside = [(p.files, p.refs)], ("", p.before, p.after), p.inside
+        parts.append({"title": title, "view": opens(f"p{i}", title, mine, False, words, inside)})
     at = {name: i for i, name in enumerate(block.participants)}
     calls = [
         {

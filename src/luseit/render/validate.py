@@ -31,6 +31,7 @@ MAX_NOTES = 5  # the blocks worth a sentence; the rest read as lines
 MAX_NODES = 5  # a big change is grouped by purpose, not by file; opening a node shows the rest
 MAX_PARTICIPANTS, MAX_CALLS = 4, 8  # a sequence that still fits a terminal
 MAX_GRAPH_NODES, MAX_EDGES, MAX_DEPTH = 8, 12, 2  # a graph that still reads in a terminal
+MAX_INSIDE = 2  # parts drawn from the inside: the ones with branches worth following
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 BLOCK = TypeAdapter(Block)
 
@@ -82,6 +83,7 @@ def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
     )
     flags = _items(raw.get("flags"), Flag, "flags", MAX_FLAGS, ev, drop)
     block = _block(raw.get("block"), ev, drop, MAX_NODES)
+    _insides(block, ev, drop)
     why = _why(raw.get("why"), block, ev, drop)
     spec = RenderSpec(
         narrative=narrative,
@@ -298,6 +300,7 @@ def _block(raw, ev: Evidence, drop, max_nodes: int):
 
         # Every arrow must reach a file the agent changed: the flow is read from its edits.
         block.messages = keep(block.messages, "block.messages", grouped=True, check=between)
+        block.parts = _parts(block.parts, parts, ev, drop)
         empty = not block.messages
     elif t == "graph":
         empty = not _graph(block, keep, ev, drop)
@@ -330,6 +333,44 @@ def _block(raw, ev: Evidence, drop, max_nodes: int):
         drop("block", "nothing left after dropping")
         return None
     return block
+
+
+def _parts(parts: list, names: set[str], ev: Evidence, drop) -> list:
+    """What a sequence's participants open: backed like a box, at most one each."""
+    kept: dict = {}
+    for i, p in enumerate(parts):
+        reason = _refs_problem(p.refs, ev) or _files_problem(p.files, ev)
+        if p.name not in names:
+            reason = f"{p.name}: not a participant"
+        elif p.name in kept:
+            reason = f"a second part named {p.name}"
+        if reason:
+            drop(f"block.parts[{i}]", reason)
+        else:
+            kept[p.name] = p
+    return list(kept.values())
+
+
+def _insides(block, ev: Evidence, drop) -> None:
+    """A part's inside is checked like the home picture's graph, and has none of its own: its
+    boxes open the code."""
+    kept = 0
+    for name in ("steps", "before", "after", "nodes", "parts"):
+        for i, part in enumerate(getattr(block, name, [])):
+            if getattr(part, "inside", None) is None:
+                continue
+            path = f"block.{name}[{i}].inside"
+            if kept >= MAX_INSIDE:
+                drop(path, f"over the limit of {MAX_INSIDE} parts drawn from the inside")
+                part.inside = None
+                continue
+            part.inside = _block(
+                part.inside, ev, lambda p, why, path=path: drop(path + p[len("block") :], why), 0
+            )
+            if part.inside and not part.inside.edges:
+                drop(path, "no edges left: nothing to follow")
+                part.inside = None
+            kept += part.inside is not None
 
 
 def _graph(block, keep, ev: Evidence, drop) -> bool:

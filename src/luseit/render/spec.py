@@ -42,6 +42,7 @@ class Node(BaseModel):
     # one level down (NAR-79): what this part did before the run and does now, in plain words
     before: str = ""
     after: str = ""
+    inside: "Graph | None" = None  # how the part works, where the home picture does not show it
 
 
 class BeforeAfter(BaseModel):
@@ -135,6 +136,17 @@ class Call(BaseModel):
     files: list[str] = []  # changed files it points at
 
 
+class Part(BaseModel):
+    """What a sequence's participant opens: a Node's words and inside, under the same name."""
+
+    name: str  # one of the participants
+    before: str = ""
+    after: str = ""
+    inside: "Graph | None" = None
+    refs: Refs
+    files: list[str] = []
+
+
 class Sequence(BaseModel):
     """A feature that adds a request path: the parts that talk, and what they say, in order.
     Read from the agent's edits, not from a run of the code."""
@@ -142,6 +154,7 @@ class Sequence(BaseModel):
     type: Literal["sequence"]
     participants: list[str]
     messages: list[Call]
+    parts: list[Part] = []
 
 
 class GraphNode(Node):

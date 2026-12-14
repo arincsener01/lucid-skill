@@ -499,3 +499,28 @@ def test_a_note_needs_a_changed_file_and_words_of_one_of_its_lines():
     result = validate(spec(notes=notes), FACTS)
     assert [n.file for n in result.spec.notes] == ["src/a.py"]
     assert len([d for d in result.dropped if d.path.startswith("notes")]) == 3
+
+
+def test_a_parts_inside_is_checked_like_the_home_picture():
+    def inside(**edge):
+        return {"type": "graph", "nodes": [node(1), node(2), node(3, refs=["f99"])],
+                "edges": [{"source": "n1", "target": "n2", "refs": ["f1"]} | edge]}  # fmt: skip
+
+    def part(name, **more):
+        return {"name": name, "after": "Now.", "refs": ["f1"], "inside": inside()} | more
+
+    call = {"id": "m", "title": "asks", "sender": "A", "receiver": "B", "refs": ["f1"],
+            "files": ["src/a.py"]}  # fmt: skip
+    names = ["A", "B", "C", "D"]
+    parts = [part("A"), part("B", inside=inside(refs=["f99"])), part("Nobody"), part("C"),
+             part("D"), part("A")]  # fmt: skip
+    block = {"type": "sequence", "participants": names, "messages": [call], "parts": parts}
+    checked = validate({"narrative": SAY, "block": block}, FACTS)
+    kept = checked.spec.block.parts
+    assert [(p.name, bool(p.inside)) for p in kept] == [
+        ("A", True), ("B", False), ("C", True), ("D", False)]  # fmt: skip
+    assert [n.id for n in kept[0].inside.nodes] == ["n1", "n2"]
+    paths = [d.path for d in checked.dropped]
+    assert paths[:2] == ["block.parts[2]", "block.parts[5]"]  # no such participant, a second A
+    assert "block.parts[0].inside.nodes[2]" in paths
+    assert "block.parts[1].inside" in paths and "block.parts[3].inside" in paths

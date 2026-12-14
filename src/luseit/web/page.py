@@ -5,11 +5,11 @@ Everything here comes from facts luseit read or from the validated spec; a view 
 back is left out, never filled in. Text from the agent and the model goes out as data, and the
 page prints it as plain text. Diffs stay out: the page asks /diff for a file when it opens it.
 
-Views are addressed by id: "map", "claims", "where", "impact", "about:<path>", "file:<path>",
+Views are addressed by id: "map", "claims", "where", "impact", "file:<path>",
 "test:<fact id>", "need:<n>", and "part:<id>" for what a part of the picture opens.
 
 Each click goes one level down (NAR-79): the picture, a part (before and after, in the agent's
-words), a file (what its edits did, in names, and when they were written), its lines (the diff),
+words, and how it works inside when the home picture does not show it), a file's lines (the diff),
 the facts.
 """
 
@@ -20,7 +20,6 @@ from luseit.facts.irreversible import reversibility
 from luseit.git.diff import FileChange
 from luseit.i18n import TABLES, tr, ui
 from luseit.models import Message, ToolCall
-from luseit.narrate import gist
 from luseit.plan.check import check
 from luseit.plan.extract import extract
 from luseit.render.fallback import proof_runs, test_runs
@@ -41,8 +40,6 @@ NEEDS = ("irreversible", "false_claim", "out_of_scope", "plan_mismatch")  # most
 STATUS = {"basic": "status.basic", "paused": "status.paused", "finishing": "finishing",
           "waiting": "waiting"}  # fmt: skip
 MAX_NEXT = 3  # a part's files one level down; the rest are in "where"
-# not now_calls: a word in parentheses in prose reads as a call, too noisy to show a reader
-EDITS = (("defines", "page.row.new"), ("changes", "page.row.changed"))
 
 
 def first_line(prompt: str) -> str:
@@ -121,29 +118,9 @@ def _gist(change, language: str = "en") -> str:
 
 def _files(changes, language: str = "en") -> list[dict]:
     return [
-        {"path": c.path, "gist": _gist(c, language), "stat": _stat(c), "view": f"about:{c.path}"}
+        {"path": c.path, "gist": _gist(c, language), "stat": _stat(c), "view": f"file:{c.path}"}
         for c in changes
     ]
-
-
-def _about(c: FileChange, calls: dict[str, ToolCall], language: str = "en") -> dict:
-    """A file one level above its lines: the names its edits define and change (read from the
-    diff, so hints: narrate.gist), and the agent's calls that wrote it."""
-    names = gist(c)
-    rows = [{"area": tr(language, label), "text": ", ".join(names[k]), "refs": []}
-            for k, label in EDITS if k in names]  # fmt: skip
-    if by := [calls[i] for i in c.touched_by if i in calls]:
-        what = "edit" if by[-1].kind.value == "edit" else "shell"
-        text = tr(language, "page.written", by=tr(language, f"page.by.{what}", n=len(by)),
-                  at=by[-1].started_at.astimezone().strftime("%H:%M"))  # fmt: skip
-        rows.append({"area": tr(language, "page.row.written"), "text": text, "refs": []})
-    return {
-        "kind": "impact",
-        "title": c.path,
-        "takeaway": f"{_gist(c, language)} · {_stat(c)}",
-        "rows": rows,
-        "next": [[tr(language, "page.next.lines"), f"file:{c.path}"]],
-    }
 
 
 def _opener(changes, facts: dict, views: dict, language: str = "en"):
@@ -153,13 +130,13 @@ def _opener(changes, facts: dict, views: dict, language: str = "en"):
     facts touched."""
     by_path = {c.path: c for c in changes}
 
-    def opens(key, title, behind, tests, words=("", "", "")) -> str | None:
+    def opens(key, title, behind, tests, words=("", "", ""), inside=None) -> str | None:
         refs = list(dict.fromkeys(r for _, rs in behind for r in rs))
         paths = [p for fs, rs in behind
                  for p in fs or [p for r in rs for p in _file_of(facts.get(r, {}))]]  # fmt: skip
         mine = [by_path[p] for p in dict.fromkeys(paths) if p in by_path]
         sub, before, after = words
-        if before or after:  # the part in words; below it, its files and its own test run
+        if before or after or inside:  # the part in words; below it, its files and own test run
             runs = [f"test:{r}" for r in refs if f"test:{r}" in views]
             views[f"part:{key}"] = {
                 "kind": "impact",
@@ -168,15 +145,20 @@ def _opener(changes, facts: dict, views: dict, language: str = "en"):
                 "rows": [{"area": tr(language, f"page.row.{a}"), "text": t, "refs": []}
                          for a, t in (("before", before), ("after", after)) if t],
                 "refs": refs,
-                "next": [[c.path, f"about:{c.path}"] for c in mine[:MAX_NEXT]]
+                "next": [[c.path, f"file:{c.path}"] for c in mine[:MAX_NEXT]]
                 + [[tr(language, "page.next.test"), r] for r in runs[:1]],
             }  # fmt: skip
+            if inside:  # its boxes go straight to the code: no words of their own in between
+                views[f"part:{key}"]["drawing"] = drawing(
+                    inside, lambda k, title, behind, *_: opens(f"{key}.{k}", title, behind, True)
+                )
+                views[f"part:{key}"]["illustration"] = _illustration(inside, language)
             return f"part:{key}"
         if not mine:
             return next((f"test:{r}" for r in refs if tests and f"test:{r}" in views), None)
         if len(mine) == 1:
             c = mine[0]
-            view = {**views[f"about:{c.path}"],
+            view = {**views[f"file:{c.path}"],
                     "takeaway": f"{c.path} · {_gist(c, language)} · {_stat(c)}"}  # fmt: skip
         else:
             view = {"kind": "where", "takeaway": tr(language, "page.where.files", n=len(mine)),
@@ -355,9 +337,7 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
     flags = spec.flags if spec else []
     views: dict[str, dict] = {}
 
-    calls = {e.id: e for e in events if isinstance(e, ToolCall)}
     for c in changes:
-        views[f"about:{c.path}"] = _about(c, calls, language)
         views[f"file:{c.path}"] = {
             "kind": "diff",
             "title": c.path,
@@ -448,8 +428,8 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
             base["done"].append(tr(language, "page.asked", what=f.text))
             continue
         views[f"need:{i}"] = _decision(f, act, language)
-        files = [p for r in f.refs for p in _file_of(facts.get(r, {})) if f"about:{p}" in views]
-        views[f"need:{i}"]["next"] = [[p, f"about:{p}"] for p in dict.fromkeys(files)][:MAX_NEXT]
+        files = [p for r in f.refs for p in _file_of(facts.get(r, {})) if f"file:{p}" in views]
+        views[f"need:{i}"]["next"] = [[p, f"file:{p}"] for p in dict.fromkeys(files)][:MAX_NEXT]
         base["needs"].append({"text": _question(f, language), "view": f"need:{i}"})
 
     passed = sum((t.get("data") or {}).get("status") == "passed" for t in tests)
