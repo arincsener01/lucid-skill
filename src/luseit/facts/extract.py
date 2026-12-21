@@ -185,8 +185,9 @@ class FactBuilder:
 
     def _command(self, c: ToolCall, ref: Ref) -> None:
         cmd = c.command or ""
+        executable_text = kw.command_text(cmd)
         status = "unknown" if c.exit_code is None else "passed" if c.exit_code == 0 else "failed"
-        if kw.TEST_COMMAND.search(cmd):
+        if kw.TEST_COMMAND.search(executable_text):
             # The last summary line only: one command may run the tests more than once
             # (a check that breaks the code on purpose, then the real run).
             summaries = [line for line in c.output_tail.splitlines() if COUNTS.search(line)]
@@ -211,7 +212,7 @@ class FactBuilder:
                 status=status,
                 **counts,
             )
-        elif kw.BUILD_COMMAND.search(cmd):
+        elif kw.BUILD_COMMAND.search(executable_text):
             self._fact(
                 FactKind.BUILD_RUN,
                 f"Ran build `{_line(cmd)}`: {status}",

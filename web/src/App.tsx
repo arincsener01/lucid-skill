@@ -65,9 +65,9 @@ export function App() {
         {!page ? (
           <p className="faint">{t("no_run")}</p>
         ) : at ? (
-          <ViewPage page={page} id={at}
+          <ViewPage key={at} page={page} id={at}
             parent={trail.length > 1 ? page.views[trail[trail.length - 2]].title : page.headline}
-            back={back} link={link} open={open} />
+            back={href(trail.slice(0, -1))} link={link} open={open} />
         ) : (
           <Home page={page} link={link} open={open} />
         )}
@@ -92,7 +92,8 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
   return (
     <>
       <p className="meta">
-        {[p.agent, p.harness, p.duration, state, p.proof].filter(Boolean).join(" · ")}
+        {[p.agent, p.harness, p.duration, state].filter(Boolean).join(" · ")}
+        {p.proof && <> · {p.views["history:run"] ? link("history:run", p.proof) : p.proof}</>}
         {p.cost && <> · <span title={t("cost.note")}>{p.cost}</span></>}
       </p>
       <h1 tabIndex={-1}>{marked(p.headline, p.marks, link)}</h1>
@@ -179,13 +180,13 @@ function Plan({ plan, link }: { plan: NonNullable<RunPage["plan"]>; link: Link }
 
 // A view: one thing, full attention.
 function ViewPage({ page, id, parent, back, link, open }: {
-  page: RunPage; id: string; parent: string; back: () => void; link: Link; open: (id: string) => void;
+  page: RunPage; id: string; parent: string; back: string; link: Link; open: (id: string) => void;
 }) {
   const view = page.views[id];
   const refs = (view.refs ?? []).filter((r) => page.facts[r]);
   return (
     <>
-      <a href="#" className="back" onClick={(e) => { e.preventDefault(); back(); }}>← {parent}</a>
+      <a href={back} className="back">← {parent}</a>
       <h2 tabIndex={-1}>{view.title}</h2>
       <p className="takeaway">{view.takeaway}</p>
       <Body view={view} marks={page.marks} link={link} open={open} />
@@ -210,9 +211,32 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
     case "diagram":
       return <Diagram drawing={v.drawing} title={v.title} illustration={v.illustration} open={open} />;
     case "diff":
-      return <Diff file={v.file} binary={v.binary} link={link} />;
+      return <Diff view={v} link={link} />;
     case "test":
-      return <p className="big">{t(v.passed ? "passed" : "not_passed")}</p>;
+      return <p className="big">{v.check && <>{v.check} · </>}{v.status === "unknown" ? t("check.unknown") : t(v.passed ? "passed" : "not_passed")}</p>;
+    case "history":
+      return (
+        <>
+          <ul className="plain history">
+            {v.rows.map((r) => (
+              <li key={r.ref}>
+                <span className="lbl">{r.label}</span>
+                <div>
+                  {r.view ? link(r.view, r.title, " →") : r.title}
+                  {r.detail && <span className="ev">{r.detail}</span>}
+                  {!!r.next?.length && (
+                    <div className="row-next">
+                      {r.next.map(([label, target]) => <span key={target}>{link(target, label, " →")}</span>)}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="lbl">{t("history.scope")}</p>
+          <p className="small faint">{v.scope}</p>
+        </>
+      );
     case "where":
       return (
         <ul className="plain files">
@@ -238,20 +262,30 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
     case "impact":
       return (
         <>
+          <ul className="plain">
+            {v.rows.map((r, i) => {
+              const next = r.next?.filter(([, to]) => SAVED?.page.views[to]) ?? [];
+              return (
+                <li key={i}>
+                  <span className="lbl">{r.area}</span>
+                  <div>
+                    {marked(r.text, marks, link)}{!!r.shots?.length && <Shots shots={r.shots} />}
+                    {next.length > 0 && (
+                      <div className="row-next">
+                        {next.map(([label, to]) => <span key={to}>{link(to, label, " →")}</span>)}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
           {v.drawing && (
             <section className="inside">
               <p className="lbl">{t("inside")}</p>
               <Diagram drawing={v.drawing} title={v.title} illustration={v.illustration ?? ""} open={open} />
             </section>
           )}
-          <ul className="plain">
-            {v.rows.map((r, i) => (
-              <li key={i}>
-                <span className="lbl">{r.area}</span>
-                <span>{marked(r.text, marks, link)}{!!r.shots?.length && <Shots shots={r.shots} />}</span>
-              </li>
-            ))}
-          </ul>
         </>
       );
     case "decision":
@@ -307,56 +341,65 @@ function Shots({ shots }: { shots: Shot[] }) {
 }
 
 // A file's diff, saved next to the run's data in the page. A block with a note opens it below.
-function Diff({ file, binary, link }: { file: string; binary: boolean; link: Link }) {
+function Diff({ view, link }: { view: Extract<View, { kind: "diff" }>; link: Link }) {
+  const { file, binary, focus } = view;
   const [shown, setShown] = useState<Record<number, boolean>>({});
   if (binary) return <p className="faint">{t("binary")}</p>;
   const diff = SAVED?.diffs[file] ?? { path: file, lines: [], cut: 0 };
   const lines = diff.lines;
-  const toggle = (b: number) => setShown((s) => ({ ...s, [b]: !s[b] }));
+  const range = focus ? diff.hunks?.[focus] : undefined;
+  const expanded = (b: number) => shown[b] ?? !!range;
+  const toggle = (b: number) => setShown((s) => ({ ...s, [b]: !(s[b] ?? !!range) }));
   let n = 0;
   let block = -1;
   return (
     <pre className="code">
+      {view.unavailable && <span className="ln faint">{t("focus_missing")}</span>}
       {lines.map(([mark, text], i) => {
+        if (range && i >= range.end) return null;
+        const hidden = range && i < range.start;
         const head = mark === " " && /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(text);
         if (head) {
           n = Number(head[1]);
+          if (hidden) return null;
           return <span key={i} className="ln hunk-head">{text}</span>;
         }
         const kind = mark === "+" ? "add" : mark === "-" ? "del" : "";
         const starts = kind && (i === 0 || lines[i - 1][0] === " ");
         if (starts) block++;
+        if (hidden) return null;
         const b = block;
         const note = kind ? diff.notes?.[b] : undefined;
         const ends = note && (i === lines.length - 1 || lines[i + 1][0] === " ");
         const pad = text.match(/^\s*/)![0];
         return (
           <Fragment key={i}>
-            <span className={`ln ${kind}${note ? " noted" : ""}${note && shown[b] ? " open" : ""}`}
+            <span className={`ln ${kind}${note ? " noted" : ""}${note && expanded(b) ? " open" : ""}`}
               {...(note && { onClick: () => toggle(b) })}>
               <i>{kind === "del" ? "" : n++}</i><b>{kind === "add" ? "+" : kind === "del" ? "−" : ""}</b>{pad}<s>{text.slice(pad.length)}</s>
             </span>
             {ends && (
-              <button className="note-toggle" aria-expanded={!!shown[b]} onClick={() => toggle(b)}>
-                {shown[b] ? "▾" : "▸"} {t("note.open")}
+              <button className="note-toggle" aria-expanded={expanded(b)} onClick={() => toggle(b)}>
+                {expanded(b) ? "▾" : "▸"} {t("note.open")}
               </button>
             )}
-            {ends && shown[b] && (
+            {ends && expanded(b) && (
               <span className="block-note">
                 <span className="row"><span className="lbl">{t("note.what")}</span><span>{note.what}</span></span>
                 {note.why && (
                   <span className="row"><span className="lbl">{t("note.why")}</span>
                     <span>{note.why} <span className="faint">({t("note.unchecked")})</span></span></span>
                 )}
-                {note.test && (
-                  <span className="row"><span className="lbl">{t("note.proof")}</span><span>{link(note.test, t("note.test"), " →")}</span></span>
+                {(note.history || note.test) && (
+                  <span className="row"><span className="lbl">{t("note.proof")}</span><span>{link(note.history || note.test, note.history ? t("history.evidence") : t("note.test"), " →")}</span></span>
                 )}
               </span>
             )}
           </Fragment>
         );
       })}
-      {diff.cut > 0 && <span className="ln faint">{t("more_lines", { n: diff.cut })}</span>}
+      {range?.truncated && <span className="ln faint">{t("focus_cut")}</span>}
+      {!range && diff.cut > 0 && <span className="ln faint">{t("more_lines", { n: diff.cut })}</span>}
     </pre>
   );
 }

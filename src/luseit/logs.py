@@ -10,7 +10,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-CLAUDE_DIR = Path.home() / ".claude"
+CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 CODEX_DIR = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
@@ -37,6 +37,23 @@ def latest_codex_log(cwd: str, codex_dir: Path, now: datetime) -> str | None:
             ):
                 best = p
     return str(best) if best else None
+
+
+def environment_session(
+    cwd: Path, claude_dir: Path = CLAUDE_DIR, codex_dir: Path = CODEX_DIR
+) -> str | None:
+    """A nested CLI may inherit its parent's session ID. Prefer a matching project."""
+    codex = os.environ.get("CODEX_THREAD_ID")
+    claude = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not codex or not claude:
+        return codex or claude
+    local = claude_dir / "projects" / claude_slug(str(cwd)) / f"{claude}.jsonl"
+    if local.is_file():
+        for path in codex_dir.glob(f"sessions/*/*/*/rollout-*-{codex}.jsonl"):
+            if _rollout_cwd(path) == str(cwd):
+                return codex
+        return claude
+    return codex
 
 
 def find_log(cwd: Path, log: Path | None = None, session: str | None = None,

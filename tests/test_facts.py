@@ -133,6 +133,21 @@ def test_denied_call_is_an_approval_request():
     assert facts[1].summary == "Approval denied for `rm -rf /`" and not facts[1].data["pending"]
 
 
+@pytest.mark.parametrize(
+    "suffix,kind",
+    [
+        ("", "command"),
+        ("\npython -m pytest -q", "test_run"),
+        ("\nnpm run build", "build_run"),
+    ],
+)
+def test_powershell_source_strings_do_not_count_as_test_or_build_commands(suffix, kind):
+    command = "@'\nexample = 'pytest and npm run build'\n'@ | python -" + suffix
+    b = FactBuilder(make_run(), "codex", "/r")
+    [fact] = b.add(shell(1, 1, command))
+    assert fact.kind.value == kind
+
+
 def test_test_counts_come_from_the_last_summary():
     out = "\n".join(
         [

@@ -13,7 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from luseit.cli import app
-from luseit.logs import claude_slug, find_log
+from luseit.logs import claude_slug, environment_session, find_log
 from luseit.report import base_of, pick_run
 from luseit.runs.bus import Run
 
@@ -26,6 +26,20 @@ def run(n: int, prompt: str) -> Run:
 
 
 # --- finding the log -----------------------------------------------------------------------
+
+
+def test_nested_claude_uses_its_own_project_over_inherited_codex_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_THREAD_ID", "parent")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "child")
+    cwd = tmp_path / "shop"
+    folder = tmp_path / "projects" / claude_slug(str(cwd))
+    folder.mkdir(parents=True)
+    (folder / "child.jsonl").touch()
+    rollout = tmp_path / "sessions/2026/12/21/rollout-test-parent.jsonl"
+    rollout.parent.mkdir(parents=True)
+    rollout.write_text(json.dumps({"payload": {"cwd": str(tmp_path)}}))
+    assert environment_session(cwd, tmp_path, tmp_path) == "child"
+    assert environment_session(tmp_path, tmp_path, tmp_path) == "parent"
 
 
 def test_a_claude_log_is_found_by_session_id_else_by_the_folders_slug(tmp_path):
@@ -191,11 +205,35 @@ def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
 def test_open_shows_the_page_in_the_browser(tmp_path, monkeypatch):
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
+    monkeypatch.setattr("shutil.which", lambda _: None)
     page = tmp_path / "page.html"
     log = GOLDEN / "codex_research" / "session.jsonl"
     out = CliRunner().invoke(app, ["report", "--log", str(log), "--out", str(page), "--open"])
     assert out.exit_code == 0, out.output
     assert opened == [page.resolve().as_uri()]
+
+
+@pytest.mark.parametrize("result", [0, 1, None])
+def test_open_prefers_terminal_browser_and_falls_back(tmp_path, monkeypatch, result):
+    from types import SimpleNamespace
+
+    from luseit.cli import open_report
+
+    page = tmp_path / "report with spaces.html"
+    calls, opened = [], []
+    monkeypatch.setattr("shutil.which", lambda name: "terminal-browser")
+    monkeypatch.setattr("webbrowser.open", opened.append)
+
+    def launch(args, *, check):
+        calls.append(args)
+        if result is None:
+            raise OSError("unsupported")
+        return SimpleNamespace(returncode=result)
+
+    monkeypatch.setattr("subprocess.run", launch)
+    open_report(page)
+    assert calls == [["terminal-browser", "open", "--split", "right", str(page)]]
+    assert opened == ([] if result == 0 else [page.as_uri()])
 
 
 # --- only the run's own changes (NAR-75) ---------------------------------------------------
@@ -250,18 +288,76 @@ def test_a_note_opens_on_the_block_holding_its_line_with_a_test_run_of_its_own()
     lines = [(" ", "@@ -1,4 +1,6 @@"), (" ", "a"), ("+", "import webbrowser"), (" ", "b"),
              ("-", "old = 1"), ("+", "if open_:"), ("+", "    webbrowser.open(url)")]  # fmt: skip
     out = {"cli.py": {"path": "cli.py", "lines": lines, "cut": 0}}
-    page = {"views": {"test:f5": {}, "test:f6": {}}}
+    page = {"views": {"test:f5": {}, "test:f6": {}}, "language": "en", "facts": {}}
+    facts = {
+        r: {"id": r, "kind": "test_run", "summary": r, "data": {"status": status}}
+        for r, status in [("f5", "failed"), ("f6", "passed")]
+    }
     notes = [
         Note(file="cli.py", line="webbrowser.open", what="Opens the page.", refs=["f5", "f6"]),
         Note(file="cli.py", line="import webbrowser", what="Brings the browser in.", refs=["f5"]),
         Note(file="cli.py", line="not in the diff", what="Nowhere.", refs=["f5"]),
         Note(file="gone.py", line="x", what="No such diff.", refs=["f5"]),
     ]
-    dropped = with_notes(out, notes, page)
+    dropped = with_notes(out, notes, page, facts)
     got = out["cli.py"]["notes"]
-    assert got["1"] == {"what": "Opens the page.", "why": "", "test": "test:f6"}  # f5: every note's
-    assert got["0"]["test"] == ""
+    assert got["1"]["history"] == "history:note:cli.py:1"
+    history = page["views"][got["1"]["history"]]
+    assert [r["status"] for r in history["rows"]] == ["failed", "passed"]
+    assert history["rows"][0]["label"] == "General Test"
+    assert got["0"]["history"] == "history:note:cli.py:0"
+    assert set(page["facts"]) == {"f5", "f6"}
     assert [d.path for d in dropped] == ["notes[cli.py]", "notes[gone.py]"]
+
+
+@pytest.mark.parametrize("limit", [4, 5, 6, 7])
+def test_focus_respects_the_file_budget_and_global_note_numbers(monkeypatch, limit):
+    from luseit import report
+    from luseit.git.diff import parse
+    from luseit.render.spec import Note
+
+    changes = parse("""diff --git a/a.py b/a.py
+--- a/a.py
++++ b/a.py
+@@ -1 +1 @@
+-old
++first
+@@ -40,2 +40,2 @@
+ context
+-second
++last
+""")
+    hunk = changes[0].hunks[1].hunk_id
+    view = {
+        "kind": "diff",
+        "file": "a.py",
+        "focus": hunk,
+        "next": [["All", "file:a.py"], ["b.py", "file:b.py"]],
+    }
+    page = {
+        "views": {"code": view, "file:a.py": {"kind": "diff", "file": "a.py"}},
+        "language": "en",
+    }
+    monkeypatch.setattr(report, "MAX_DIFF_LINES", limit)
+    out = report.diffs(changes, page)
+    assert list(out) == ["a.py"]
+    data = out["a.py"]
+    assert len(data["lines"]) == limit and data["cut"] == 7 - limit
+    if limit < 6:
+        assert view["unavailable"] and "focus" not in view
+        assert view["next"] == [["b.py", "file:b.py"]]
+    else:
+        assert data["hunks"][view["focus"]] == {"start": 3, "end": limit, "truncated": limit < 7}
+        note = Note(file="a.py", line="second", what="Replacement", refs=[])
+        assert not report.with_notes(out, [note], page, {})
+        assert list(data["notes"]) == ["1"]
+
+
+def test_a_repeated_fragment_cannot_assign_a_note_to_the_wrong_hunk():
+    from luseit.report import _block_holding
+
+    assert _block_holding([("+", "call()"), (" ", "context"), ("-", "call()")], "call") is None
+    assert _block_holding([("-", "call(1)"), ("+", "call(2)")], "call") == 0
 
 
 def test_the_page_says_what_the_report_itself_cost_once_it_is_a_run_of_its_own():

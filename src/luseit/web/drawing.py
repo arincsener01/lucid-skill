@@ -7,7 +7,7 @@ by `opens` (web/page.py), from the files and facts behind it, never from its tit
 
 from collections.abc import Callable
 
-from luseit.render.spec import TreeNode
+from luseit.render.spec import TreeNode, named_parts
 
 MAX_LABEL = 120  # a verdict's sentence can be long; the page wraps it
 
@@ -56,6 +56,19 @@ def drawing(block, opens: Opens) -> dict | None:
     return None
 
 
+def part_views(block, picture: dict | None) -> dict[str, str]:
+    """Map spec names to the view ids the corresponding drawn boxes actually open."""
+    parts = named_parts(block)
+    if not parts or picture is None:
+        return {}
+    names = [name for name, _ in parts]
+    boxes = picture["parts"] if block.type == "sequence" else picture["nodes"]
+    return {
+        name: box["view"] for name, box in zip(names, boxes, strict=True)
+        if names.count(name) == 1 and box["view"]
+    }  # fmt: skip
+
+
 def _boxes(direction: str, nodes: list, edges: list, groups: list | None = None) -> dict:
     return {"type": "graph", "direction": direction, "nodes": nodes, "edges": edges,
             "groups": groups or []}  # fmt: skip
@@ -78,6 +91,7 @@ def _node(id: str, part, opens: Opens, group: str | None = None, title: str = ""
             True,
             tuple(getattr(part, k, "") for k in ("sub", "before", "after")),
             getattr(part, "inside", None),
+            focus=getattr(part, "focus", None),
         ),
     }
 
@@ -119,13 +133,13 @@ def _tree(node: TreeNode, parent: str | None, opens: Opens, nodes: list, edges: 
 def _sequence(block, opens: Opens) -> dict:
     """A part opens what `parts` says of it; only a name, what its calls and answers reach."""
     parts, told = [], {p.name: p for p in block.parts}
-    for i, name in enumerate(block.participants):
+    for i, (name, mine) in enumerate(named_parts(block)):
         title = one_line(name)
-        mine = [(m.files, m.refs) for m in block.messages if name in (m.sender, m.receiver)]
         words, inside = ("", "", ""), None
         if p := told.get(name):
-            mine, words, inside = [(p.files, p.refs)], ("", p.before, p.after), p.inside
-        parts.append({"title": title, "view": opens(f"p{i}", title, mine, False, words, inside)})
+            words, inside = ("", p.before, p.after), p.inside
+        view = opens(f"p{i}", title, mine, False, words, inside, focus=p.focus if p else None)
+        parts.append({"title": title, "view": view})
     at = {name: i for i, name in enumerate(block.participants)}
     calls = [
         {
@@ -133,7 +147,7 @@ def _sequence(block, opens: Opens) -> dict:
             "to": at[m.receiver],
             "title": one_line(m.title),
             "reply": m.reply,
-            "view": opens(f"c{i}", one_line(m.title), [(m.files, m.refs)], False),
+            "view": opens(f"c{i}", one_line(m.title), [(m.files, m.refs)], False, focus=m.focus),
         }
         for i, m in enumerate(block.messages)
     ]

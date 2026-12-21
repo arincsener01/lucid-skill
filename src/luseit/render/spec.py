@@ -22,6 +22,8 @@ class ImpactLine(BaseModel):
     # Ids of screenshot facts: how the screen looked before the run and after it (NAR-81).
     shot_before: str = ""
     shot_after: str = ""
+    # A top-level graph/chain node id or sequence participant name, in the spec.
+    part: str = ""
 
 
 class Flag(BaseModel):
@@ -32,7 +34,13 @@ class Flag(BaseModel):
     refs: Refs
 
 
+class CodeFocus(BaseModel):
+    file: str
+    hunk: str
+
+
 class Node(BaseModel):
+    focus: CodeFocus | None = None
     id: str
     title: str
     sub: str = ""
@@ -127,6 +135,7 @@ class Timeline(BaseModel):
 class Call(BaseModel):
     """One message of a sequence: who asks whom for what. A reply is drawn dashed."""
 
+    focus: CodeFocus | None = None
     id: str
     title: str  # the arrow's label
     sender: str
@@ -139,6 +148,7 @@ class Call(BaseModel):
 class Part(BaseModel):
     """What a sequence's participant opens: a Node's words and inside, under the same name."""
 
+    focus: CodeFocus | None = None
     name: str  # one of the participants
     before: str = ""
     after: str = ""
@@ -204,6 +214,22 @@ Block = Annotated[
     BeforeAfter | Chain | Sources | Tree | Table | Timeline | Sequence | Graph | NoPicture,
     Field(discriminator="type"),
 ]
+
+
+def named_parts(block: Block | None) -> list[tuple[str, list[tuple[list[str], Refs]]]]:
+    """The top-level parts a reader can reach by name, in drawing order, and their sources."""
+    if isinstance(block, (Graph, Chain)):
+        nodes = block.nodes if isinstance(block, Graph) else block.steps
+        return [(n.id, [(n.files, n.refs)]) for n in nodes]
+    if isinstance(block, Sequence):
+        told = {p.name: p for p in block.parts}
+        return [
+            (name, [(p.files, p.refs)] if (p := told.get(name)) else [
+                (m.files, m.refs) for m in block.messages if name in (m.sender, m.receiver)
+            ])
+            for name in block.participants
+        ]  # fmt: skip
+    return []
 
 
 class Mark(BaseModel):

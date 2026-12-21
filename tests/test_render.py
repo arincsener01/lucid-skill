@@ -104,6 +104,51 @@ def spec(**kw):
     return {"narrative": SAY, **kw}
 
 
+def test_impact_part_is_optional_and_requires_a_surviving_part_with_a_shared_edit():
+    facts = copy.deepcopy(FACTS)
+    facts["facts"][1].update(kind="edit", refs=[{"type": "file", "id": "src/a.py"}])
+    facts["facts"][2].update(kind="edit", refs=[{"type": "file", "id": "src/b.py"}])
+    facts["facts"][3].update(kind="test_run", data={"status": "passed"})
+    block = {"type": "graph", "nodes": [
+        node(1, refs=["f2"], files=["src/a.py"]),
+        node(2, refs=["f3", "f4"], files=["src/b.py"]),
+        node(3, refs=["f77"], files=["src/a.py"]),
+    ]}  # fmt: skip
+    impact = [
+        {"area": "users", "text": "Unknown fact.", "refs": ["f77"]},
+        {"area": "users", "text": "Works.", "refs": ["f2"], "part": "n1"},
+        {"area": "users", "text": "Missing.", "refs": ["f2"], "part": "n3"},
+        {"area": "users", "text": "Wrong part.", "refs": ["f2", "f4"], "part": "n2"},
+        {"area": "users", "text": "Malformed.", "refs": ["f2"], "part": ["n1"]},
+    ]
+    checked = validate(spec(impact=impact, block=block), facts)
+    assert [(m.text, m.part) for m in checked.spec.impact] == [
+        ("Works.", "n1"), ("Missing.", ""), ("Wrong part.", ""), ("Malformed.", ""),
+    ]  # fmt: skip
+    assert {d.path for d in checked.dropped} == {
+        "impact[0]", "block.nodes[2]", "impact[2].part", "impact[3].part", "impact[4].part",
+    }  # fmt: skip
+
+
+def test_impact_part_cannot_use_a_failed_edit_or_an_ambiguous_chain_id():
+    facts = copy.deepcopy(FACTS)
+    facts["facts"][1].update(kind="edit", refs=[{"type": "file", "id": "src/a.py"}])
+    facts["facts"][2].update(kind="edit", refs=[{"type": "file", "id": "src/a.py"}],
+                             data={"failed": True})  # fmt: skip
+    block = {"type": "chain", "steps": [
+        node(1, refs=["f2"], files=["src/a.py"]),
+        node(1, refs=["f2"], files=["src/a.py"]),
+        node(2, refs=["f3"], files=["src/a.py"]),
+    ]}  # fmt: skip
+    impact = [
+        {"area": "data", "text": "Ambiguous.", "refs": ["f2"], "part": "n1"},
+        {"area": "data", "text": "Failed.", "refs": ["f3"], "part": "n2"},
+    ]
+    checked = validate(spec(impact=impact, block=block), facts)
+    assert [m.part for m in checked.spec.impact] == ["", ""]
+    assert [d.path for d in checked.dropped] == ["impact[0].part", "impact[1].part"]
+
+
 @pytest.mark.parametrize("kind", VALID_BLOCKS)
 def test_valid_block(kind):
     result = validate(spec(block=VALID_BLOCKS[kind]), FACTS)
@@ -499,6 +544,57 @@ def test_a_note_needs_a_changed_file_and_words_of_one_of_its_lines():
     result = validate(spec(notes=notes), FACTS)
     assert [n.file for n in result.spec.notes] == ["src/a.py"]
     assert len([d for d in result.dropped if d.path.startswith("notes")]) == 3
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "malformed",
+        "wrong_file",
+        "binary",
+        "failed",
+        "duplicate",
+        "other_ref",
+        "implicit",
+        "ambiguous",
+    ],
+)
+def test_only_an_edit_of_the_named_hunk_can_focus_an_inner_box(case):
+    facts = copy.deepcopy(FACTS)
+    facts["files"][0].update(
+        binary=case == "binary", hunks=["abc"] * (2 if case == "duplicate" else 1)
+    )
+    facts["facts"][0].update(
+        kind="edit",
+        data={"failed": case == "failed"},
+        refs=[
+            {"type": "file", "id": "src/a.py"},
+            {
+                "type": "hunk",
+                "id": "abc",
+                "detail": "src/b.py" if case == "wrong_file" else "src/a.py",
+            },
+        ],
+    )
+    focus = 42 if case == "malformed" else {"file": "src/a.py", "hunk": "abc"}
+    box = node(1, refs=["f2" if case == "other_ref" else "f1"], files=["src/a.py"])
+    if case == "ambiguous":
+        facts["files"][0]["hunks"].append("def")
+    if case not in ("implicit", "ambiguous"):
+        box["focus"] = focus
+    inside = {
+        "type": "graph",
+        "nodes": [box, node(2)],
+        "edges": [{"source": "n1", "target": "n2", "refs": ["f1"]}],
+    }
+    block = {"type": "chain", "steps": [node(3) | {"inside": inside}]}
+    result = validate({"narrative": SAY, "block": block}, facts)
+    kept = result.spec.block.steps[0].inside.nodes[0]
+    assert kept.files == ["src/a.py"]
+    assert bool(kept.focus) == (case in ("valid", "implicit"))
+    if case not in ("valid", "implicit", "ambiguous"):
+        assert [d.path for d in result.dropped] == ["block.steps[0].inside.nodes[0].focus"]
 
 
 def test_a_parts_inside_is_checked_like_the_home_picture():

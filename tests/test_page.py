@@ -24,7 +24,7 @@ from luseit.render.spec import (
     RenderSpec,
     Sentence,
 )
-from luseit.web.page import _illustration, _opener, _question, _target, build, row
+from luseit.web.page import _illustration, _impact_rows, _opener, _question, _target, build, row
 
 GOLDEN = Path(__file__).parent / "golden"
 CASES = sorted(p.name for p in GOLDEN.iterdir() if (p / "session.jsonl").exists())
@@ -49,6 +49,8 @@ def targets(page: dict) -> set[str]:
     out |= {s["view"] for s in (page["plan"] or {}).get("steps", []) if s["view"]}
     for v in page["views"].values():
         out |= {to for _, to in v.get("next", [])}
+        out |= {to for r in v.get("rows", []) for _, to in r.get("next", [])}
+        out |= {r["view"] for r in v.get("rows", []) if r.get("view")}
         d = v.get("drawing", {})
         parts = [*d.get("nodes", []), *d.get("parts", []), *d.get("calls", [])]
         out |= {p["view"] for p in parts if p["view"]}
@@ -56,6 +58,107 @@ def targets(page: dict) -> set[str]:
     if page["report"]:
         out.add("claims")
     return out
+
+
+@pytest.mark.parametrize("case,shape,filename", [
+    ("codex_feature_plan", "graph", "src/shelf/inventory.py"),
+    ("claude_checkout_feature", "sequence", "shop/pricing.py"),
+])  # fmt: skip
+def test_impact_links_to_the_same_part_as_the_main_picture_and_its_referenced_test(
+    case, shape, filename
+):
+    from luseit.render.validate import validate
+
+    run, harness, events, changes, facts = case_of(case)
+    edit = next(f["id"] for f in facts["facts"] if f["kind"] == "edit"
+                and any(r["id"] == filename for r in f["refs"]))  # fmt: skip
+    test = next(f["id"] for f in facts["facts"] if f["kind"] == "test_run")
+    part = {"title": "Pricing", "before": "Old rule.", "after": "New rule.",
+            "files": [filename], "refs": [edit]}  # fmt: skip
+    block = (
+        {"type": "graph", "nodes": [{"id": "price", **part}]}
+        if shape == "graph"
+        else {"type": "sequence", "participants": ["Form", "price"],
+              "messages": [{"id": "m", "title": "asks", "sender": "Form", "receiver": "price",
+                            "files": [filename], "refs": [edit]}],
+              "parts": [{"name": "price", **part}]}
+    )  # fmt: skip
+    raw = {"narrative": {"text": "Rule changed.", "refs": [edit]}, "block": block,
+           "impact": [{"area": "users", "text": "New rule.", "refs": [edit, test],
+                       "part": "price"}]}  # fmt: skip
+    checked = validate(raw, facts)
+    assert checked.dropped == []
+    page = page_of(run, harness, events, facts, checked.spec, changes=changes)
+    picture = page["views"]["map"]["drawing"]
+    part_view = picture["nodes"][0]["view"] if shape == "graph" else picture["parts"][1]["view"]
+    links = page["views"]["impact"]["rows"][0]["next"]
+    assert links == [["How does it work?", part_view], ["Related evidence", "history:impact:0"]]
+    assert targets(page) <= page["views"].keys()
+    assert page["views"][part_view]["rows"][1]["text"] == "New rule."
+
+
+def test_impact_links_only_to_a_unique_edited_file_and_a_referenced_check():
+    def fact(fid, kind, files=(), status=None):
+        return {"id": fid, "kind": kind, "summary": fid,
+                "refs": [{"type": "file", "id": f} for f in files],
+                "data": {"status": status}}  # fmt: skip
+
+    facts = {f["id"]: f for f in [
+        fact("f1", "prompt"), fact("f2", "edit", ["a.py"]),
+        fact("f3", "edit", ["a.py", "b.py"]), fact("f4", "test_run", status="failed"),
+        fact("f5", "test_run", status="passed"), fact("f6", "build_run", status="passed"),
+        fact("f7", "test_run", status="unknown"),
+    ]}  # fmt: skip
+    views = {"file:a.py": {"kind": "diff"}, "file:b.py": {"kind": "diff"}}
+    impact = [
+        ImpactLine(area="data", text="One.", refs=["f2", "f4", "f5"]),
+        ImpactLine(area="data", text="Two.", refs=["f3", "f5"]),
+        ImpactLine(area="data", text="Build.", refs=["f6"]),
+        ImpactLine(area="data", text="No link.", refs=["f1", "f7"]),
+    ]
+    rows = _impact_rows(impact, {}, facts, views, [], "tr")
+    assert rows[0]["next"] == [["İlgili kod", "file:a.py"], ["İlgili kanıt", "history:impact:0"]]
+    assert rows[1]["next"] == [["İlgili kanıt", "history:impact:1"]]
+    assert rows[2]["next"] == [["İlgili kanıt", "history:impact:2"]]
+    assert rows[3]["next"] == [["İlgili kanıt", "history:impact:3"]]
+    first = views["history:impact:0"]["rows"]
+    assert [r["ref"] for r in first] == ["f2", "f4", "f5"]
+    assert first[0]["view"] == "file:a.py"
+    assert first[1]["status"] == "failed"
+    assert first[2]["status"] == "passed" and first[2]["label"] == "Genel Test"
+    assert views["test:f5"]["passed"] and views["test:f6"]["check"] == "Derleme"
+    assert views["test:f7"]["status"] == "unknown"
+
+
+def test_run_history_keeps_earlier_failure_and_related_edit_in_order():
+    from luseit.web.page import evidence_history
+
+    facts = {
+        f"f{i}": {
+            "id": f"f{i}",
+            "kind": kind,
+            "summary": kind,
+            "data": {"status": status},
+            "refs": [{"type": "file", "id": "a.py"}] if kind == "edit" else [],
+        }
+        for i, (kind, status) in enumerate(
+            [
+                ("test_run", "failed"),
+                ("edit", None),
+                ("test_run", "passed"),
+                ("build_run", "unknown"),
+                ("test_run", "passed"),
+            ]
+        )
+    }
+    views = {"file:a.py": {"kind": "diff"}}
+    target = evidence_history("run", list(facts), facts, views, "en", general=True)
+    rows = views[target]["rows"]
+    assert [r["ref"] for r in rows] == list(facts)
+    assert rows[1]["view"] == "file:a.py"
+    assert rows[3]["status"] == "unknown" and rows[3]["label"] == "Build"
+    assert all(r["view"] in views for r in rows)
+    assert views[target]["refs"] == list(facts)
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -261,6 +364,66 @@ def test_a_part_from_the_inside_opens_the_code_from_its_boxes():
     assert views["part:n0"]["kind"] == "impact"  # its boxes' ids do not write over it
 
 
+def test_codex_hunk_from_agent_input_reaches_the_saved_diff_through_an_inner_box():
+    from luseit.narrate import facts_input
+    from luseit.render.validate import validate
+    from luseit.report import diffs
+
+    run, harness, events, changes, facts = case_of("codex_feature_plan")
+    files = facts_input(facts, [], changes=changes)["run"]["files"]
+    source = next(f for f in files if f["path"] == "src/shelf/inventory.py")
+    hunk = source["hunks"][0]
+    assert hunk["symbol"] == "low_stock"
+    edit = next(f["id"] for f in facts["facts"] if f["kind"] == "edit")
+    focus = {"file": source["path"], "hunk": hunk["id"]}
+    box = {"refs": [edit], "files": [source["path"]], "focus": focus}
+    inside = {
+        "type": "graph",
+        "nodes": [{"id": "a", "title": "Filter", **box}, {"id": "b", "title": "Sort", **box}],
+        "edges": [{"source": "a", "target": "b", "refs": [edit]}],
+    }
+    block = {
+        "type": "sequence",
+        "participants": ["Report", "Stock"],
+        "parts": [{"name": "Stock", "inside": inside, **box}],
+        "messages": [{"id": "m", "title": "List", "sender": "Report", "receiver": "Stock", **box}],
+    }
+    checked = validate({"narrative": {"text": "Low stock.", "refs": [edit]}, "block": block}, facts)
+    assert not checked.dropped
+    page = page_of(run, harness, events, facts, checked.spec, changes=changes)
+    views = page["views"]
+    picture = views["map"]["drawing"]
+    part = views[picture["parts"][1]["view"]]
+    for target in [
+        part["next"][0][1],
+        picture["calls"][0]["view"],
+        part["drawing"]["nodes"][0]["view"],
+    ]:
+        assert views[target]["focus"] == hunk["id"]
+    data = diffs(changes, page)[source["path"]]
+    start = data["hunks"][hunk["id"]]["start"]
+    assert f"+{hunk['new_start']}" in data["lines"][start][1]
+    assert targets(page) <= views.keys()
+
+
+def test_inner_boxes_share_file_lines_but_keep_their_own_focus_and_title():
+    opens, views = opener()
+    inside = Graph(
+        type="graph",
+        nodes=[
+            GraphNode(id=h, title=h, refs=["f1", "f2"], focus={"file": "a.py", "hunk": h})
+            for h in ("one", "two")
+        ],
+        edges=[Edge(source="one", target="two", refs=["f1"])],
+    )
+    parent = opens("n0", "Checkout", [(["b.py"], ["f2"])], False, inside=inside)
+    for node in views[parent]["drawing"]["nodes"]:
+        view = views[node["view"]]
+        assert view["kind"] == "diff" and view["file"] == "a.py"
+        assert view["focus"] == node["title"] == view["title"]
+        assert [link for _, link in view["next"]] == ["file:a.py", "file:b.py"]
+
+
 def opener(paths=("a.py", "b.py")):
     facts = {
         "f1": {"refs": [{"type": "file", "id": "a.py"}]},
@@ -382,7 +545,9 @@ def test_a_mark_on_an_older_run_still_opens_it(kind):
     page = page_of(run, harness, events, {"facts": runs}, spec)
     assert page["marks"][0]["view"] == "test:f1"
     assert page["views"]["test:f1"]["passed"]
-    assert page["proof"] == "3 of 3 test runs passed"  # the older run is not counted twice
+    kind_label = "test" if kind == "test_run" else "check"
+    assert page["proof"] == f"3 of 3 {kind_label} runs passed"
+    assert len(page["views"]["history:run"]["rows"]) == len(runs)
 
 
 NODE = {"id": "n", "title": "Part", "kind": "new", "refs": ["f1"]}

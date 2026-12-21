@@ -13,6 +13,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from luseit.render.fallback import fallback, proof_runs
 from luseit.render.spec import (
     Block,
+    CodeFocus,
     Flag,
     ImpactLine,
     Mark,
@@ -21,6 +22,7 @@ from luseit.render.spec import (
     Sentence,
     TreeNode,
     language_code,
+    named_parts,
 )
 
 MAX_SENTENCES, MAX_CHARS = 3, 360
@@ -62,9 +64,47 @@ class Evidence:
             f["id"]: {r["id"] for r in f.get("refs", []) if r["type"] == "file"} & self.files
             for f in facts.get("facts", [])
         }
+        self.edit_files = {
+            f["id"]: self.fact_files[f["id"]]
+            for f in facts.get("facts", [])
+            if f["kind"] == "edit" and not (f.get("data") or {}).get("failed")
+        }
+
+        self.hunks = {
+            f["path"]: f.get("hunks", []) for f in facts.get("files", []) if not f.get("binary")
+        }
+        self.edit_hunks = {
+            f["id"]: {(r.get("detail"), r["id"]) for r in f.get("refs", []) if r["type"] == "hunk"}
+            for f in facts.get("facts", [])
+            if f["id"] in self.edit_files
+        }
+
+    def backs_focus(self, focus: CodeFocus, files: list, refs: list) -> bool:
+        path, hunk = focus.file, focus.hunk
+        return (
+            (not files or path in files)
+            and self.hunks.get(path, []).count(hunk) == 1
+            and any(
+                path in self.edit_files.get(r, ()) and (path, hunk) in self.edit_hunks[r]
+                for r in refs
+                if isinstance(r, str)
+            )
+        )
 
     def reach_files(self, refs: list[str]) -> bool:
         return any(self.fact_files.get(r) for r in refs)
+
+    def unique_focus(self, files: list, refs: list) -> CodeFocus | None:
+        paths = set(files) or {p for r in refs for p in self.fact_files.get(r, ())}
+        if len(paths) != 1:
+            return None
+        path = paths.pop()
+        hunks = self.hunks.get(path, [])
+        if len(hunks) == 1:
+            focus = CodeFocus(file=path, hunk=hunks[0])
+            if self.backs_focus(focus, files, refs):
+                return focus
+        return None
 
 
 def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
@@ -78,12 +118,13 @@ def validate(raw: dict, facts: dict, language: str = "en") -> Validated:
     if narrative is None:
         return Validated(spec=fallback(facts, language), dropped=dropped, fallback=True, wish=wish)
 
-    impact = _shots(
-        _items(raw.get("impact"), ImpactLine, "impact", MAX_IMPACT, ev, drop), facts, drop
-    )
+    impact_indices: list[int] = []
+    impact = _items(raw.get("impact"), ImpactLine, "impact", MAX_IMPACT, ev, drop, impact_indices)
+    _shots(impact, facts, drop, impact_indices)
     flags = _items(raw.get("flags"), Flag, "flags", MAX_FLAGS, ev, drop)
     block = _block(raw.get("block"), ev, drop, MAX_NODES)
     _insides(block, ev, drop)
+    _impact_parts(impact, block, ev, drop, impact_indices)
     why = _why(raw.get("why"), block, ev, drop)
     spec = RenderSpec(
         narrative=narrative,
@@ -181,10 +222,18 @@ def _marks(raw, narrative, why, impact, flags, ev: Evidence, drop) -> list[Mark]
     return kept
 
 
-def _items(raw, model, name: str, limit: int, ev: Evidence, drop) -> list:
+def _items(raw, model, name: str, limit: int, ev: Evidence, drop,
+           indices: list[int] | None = None) -> list:  # fmt: skip
     kept = []
     for i, item in enumerate(raw or []):
         path = f"{name}[{i}]"
+        if (
+            model is ImpactLine
+            and isinstance(item, dict)
+            and not isinstance(item.get("part", ""), str)
+        ):
+            drop(f"{path}.part", "expected a part id or participant name")
+            item = {**item, "part": ""}
         try:
             obj = model.model_validate(item)
         except ValidationError as e:
@@ -196,14 +245,16 @@ def _items(raw, model, name: str, limit: int, ev: Evidence, drop) -> list:
             drop(path, f"over the limit of {limit}")
         else:
             kept.append(obj)
+            if indices is not None:
+                indices.append(i)
     return kept
 
 
-def _shots(impact: list[ImpactLine], facts: dict, drop) -> list[ImpactLine]:
+def _shots(impact: list[ImpactLine], facts: dict, drop, indices: list[int]) -> None:
     """Only pictures the log holds, light enough, and at most MAX_SHOTS on the page."""
     shots = {f["id"]: f for f in facts.get("facts", []) if f.get("kind") == "screenshot"}
     kept = 0
-    for i, line in enumerate(impact):
+    for i, line in zip(indices, impact, strict=True):
         for side in ("shot_before", "shot_after"):
             fid = getattr(line, side)
             if not fid:
@@ -221,7 +272,28 @@ def _shots(impact: list[ImpactLine], facts: dict, drop) -> list[ImpactLine]:
                 setattr(line, side, "")
             else:
                 kept += 1
-    return impact
+
+
+def _impact_parts(impact: list[ImpactLine], block, ev: Evidence, drop, indices: list[int]) -> None:
+    """A link needs an unambiguous surviving part and a shared edit of a file it reaches."""
+    parts = named_parts(block)
+    for i, line in zip(indices, impact, strict=True):
+        if not line.part:
+            continue
+        matches = [behind for name, behind in parts if name == line.part]
+        if len(matches) != 1:
+            reason = "no unique top-level part with that id or participant name"
+        else:
+            # Use the same explicit-files-first rule as the page's opener. A general
+            # prompt or a test shared by several parts cannot establish the relationship.
+            shared_edit = any(
+                ev.edit_files.get(r, set()) & (set(files) if files else ev.fact_files[r])
+                for files, refs in matches[0] for r in refs if r in line.refs
+            )  # fmt: skip
+            reason = "" if shared_edit else "part and impact need a shared edit of the part's files"
+        if reason:
+            drop(f"impact[{i}].part", reason)
+            line.part = ""
 
 
 def _asked(raw, facts: dict, drop) -> list[str]:
@@ -251,11 +323,56 @@ def _notes(raw, ev: Evidence, drop) -> list[Note]:
     return out
 
 
+def _clean_focus(raw, ev: Evidence, drop, path="block"):
+    """Discard bad optional targets before Pydantic can reject their enclosing picture."""
+    if not isinstance(raw, dict):
+        return raw
+    clean = raw.copy()
+    for key in ("nodes", "steps", "before", "after", "parts", "messages"):
+        if not isinstance(raw.get(key), list):
+            continue
+        clean[key] = raw[key].copy()
+        for i, item in enumerate(raw[key]):
+            if not isinstance(item, dict):
+                continue
+            here = f"{path}.{key}[{i}]"
+            node = clean[key][i] = item.copy()
+            if path == "block" and "inside" in node:
+                node["inside"] = _clean_focus(node["inside"], ev, drop, here + ".inside")
+            if node.get("focus") is None:
+                files, refs = node.get("files", []), node.get("refs", [])
+                if (
+                    path != "block"
+                    and isinstance(files, list)
+                    and isinstance(refs, list)
+                    and all(isinstance(x, str) for x in files + refs)
+                    and (target := ev.unique_focus(files, refs))
+                ):
+                    node["focus"] = target.model_dump()
+                continue
+            try:
+                focus = CodeFocus.model_validate(node["focus"])
+            except ValidationError:
+                reason = "expected file and hunk"
+            else:
+                refs, files = node.get("refs"), node.get("files", [])
+                if (
+                    isinstance(refs, list)
+                    and isinstance(files, list)
+                    and ev.backs_focus(focus, files, refs)
+                ):
+                    continue
+                reason = "no unique changed hunk backed by this part's edits"
+            drop(here + ".focus", reason)
+            del node["focus"]
+    return clean
+
+
 def _block(raw, ev: Evidence, drop, max_nodes: int):
     if raw is None:
         return None
     try:
-        block = BLOCK.validate_python(raw)
+        block = BLOCK.validate_python(_clean_focus(raw, ev, drop))
     except ValidationError as e:
         drop("block", f"invalid: {_err(e)}")
         return None

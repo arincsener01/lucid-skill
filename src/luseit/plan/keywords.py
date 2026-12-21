@@ -29,6 +29,15 @@ BUILD_COMMAND = re.compile(
     r"tsc\b|vite build|next build|webpack|make\b|docker build)",
     re.IGNORECASE,
 )
+# PowerShell here-strings commonly carry source code in Codex shell calls.
+# Text inside these strings is data, even when it mentions a test or build command.
+HERE_STRING = re.compile(r"""@(?P<quote>['"])[ \t]*\r?\n.*?^[ \t]*(?P=quote)@""", re.M | re.S)
+
+
+def command_text(command: str) -> str:
+    return HERE_STRING.sub("", command)
+
+
 MIGRATE_COMMAND = re.compile(
     r"\b(migrate|migration|alembic|flyway|liquibase|db:migrate|prisma migrate)\b", re.IGNORECASE
 )
