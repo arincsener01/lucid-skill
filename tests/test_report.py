@@ -8,6 +8,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from typer.testing import CliRunner
@@ -200,6 +201,36 @@ def test_the_default_folder_ignores_itself_so_reports_never_look_like_changes(
     folder = tmp_path / "luseit"
     assert (folder / ".gitignore").read_text() == "*\n"
     assert Path(out.stdout.strip()).parent == folder.resolve()
+
+
+def test_static_draws_every_view_and_leaves_no_script(tmp_path):
+    """For a PR's Artifacts tab, which runs no script: each view a section CSS :target opens."""
+    import shutil
+
+    from luseit.web.export import BROWSERS
+
+    if not any(map(shutil.which, BROWSERS)):
+        pytest.skip("no Chrome, Chromium or Edge")
+    page = tmp_path / "page.html"
+    log = GOLDEN / "claude_bugfix" / "session.jsonl"
+    out = CliRunner().invoke(app, ["report", "--log", str(log), "--out", str(page), "--static"])
+    assert out.exit_code == 0, out.output
+    html = page.read_text(encoding="utf-8")
+    assert "<script" not in html and ".v:target{display:block}" in html
+    views = re.findall(r'<section id="([^"]+)" class="v"', html)
+    assert views[0] == "luseit-home" and len(views) > 1
+    for href in set(re.findall(r'href="#([^"]+)"', html)):  # every link opens a drawn view
+        assert unquote(href) in views, href
+
+
+def test_static_without_a_browser_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    log = GOLDEN / "claude_bugfix" / "session.jsonl"
+    out = CliRunner().invoke(
+        app, ["report", "--log", str(log), "--out", str(tmp_path / "p.html"), "--static"]
+    )
+    assert out.exit_code != 0 and "Chrome" in out.output
+    assert not (tmp_path / "p.html").exists()
 
 
 def test_open_shows_the_page_in_the_browser(tmp_path, monkeypatch):

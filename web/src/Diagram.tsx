@@ -1,3 +1,4 @@
+import { STATIC, viewHref } from "./still";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import rough from "roughjs";
 import type { Drawable, Options } from "roughjs/bin/core";
@@ -56,6 +57,7 @@ function Part({ view, name, open, children }: {
   view: string | null; name: string; open: (id: string) => void; children: ReactNode;
 }) {
   if (!view) return <g>{children}</g>;
+  if (STATIC) return <a href={viewHref(view)} aria-label={t("part_open", { name })}><g className="hot">{children}</g></a>;
   return (
     <g className="hot" tabIndex={0} role="link" aria-label={t("part_open", { name })} onClick={() => open(view)}
       onKeyDown={(e) => { if (e.key === "Enter") open(view); }}>
@@ -221,7 +223,7 @@ export function Diagram({ drawing, title, illustration, open }: {
             {drawing.calls.map((c, i) => (
               <li key={i}>
                 <span className="ev">{drawing.parts[c.from].title} → {drawing.parts[c.to].title}</span>
-                {c.view ? <a className="go" href="#" onClick={(e) => { e.preventDefault(); open(c.view!); }}>{c.title}</a> : c.title}
+                {c.view ? <a className="go" href={STATIC ? viewHref(c.view) : "#"} onClick={(e) => { e.preventDefault(); open(c.view!); }}>{c.title}</a> : c.title}
               </li>
             ))}
           </ol>

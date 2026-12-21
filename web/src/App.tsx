@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Diagram } from "./Diagram";
 import { Mark, redrawMoved } from "./Mark";
+import { STATIC, viewHref } from "./still";
 import type { FileDiff, RunPage, Shot, View } from "./types";
 import { t, useWords } from "./words";
 
@@ -52,9 +53,10 @@ export function App() {
     return () => removeEventListener("keydown", key);
   }, [back]);
 
-  const link = (to: string, ...kids: ReactNode[]) => (
-    <a className="go" href={href([...trail, to])} onClick={(e) => { e.preventDefault(); open(to); }}>{kids}</a>
-  );
+  const link = (to: string, ...kids: ReactNode[]) => STATIC
+    ? <a className="go" href={viewHref(to)}>{kids}</a>
+    : <a className="go" href={href([...trail, to])} onClick={(e) => { e.preventDefault(); open(to); }}>{kids}</a>;
+  if (STATIC && page) return <Still page={page} link={link} open={open} />;
   return (
     <>
       <header className="top">
@@ -81,6 +83,23 @@ export function App() {
 }
 
 type Link = (to: string, ...kids: ReactNode[]) => ReactNode;
+
+// Every view drawn at once, each in its own section; luseit hides all but the one addressed.
+function Still({ page, link, open }: { page: RunPage; link: Link; open: (id: string) => void }) {
+  return (
+    <>
+      <header className="top"><b>luseit</b><span>{page.agent}</span></header>
+      <main id="page">
+        <section id="luseit-home" className="v"><Home page={page} link={link} open={open} /></section>
+        {Object.keys(page.views).map((id) => (
+          <section key={id} id={id} className="v">
+            <ViewPage page={page} id={id} parent={page.headline} back="#" link={link} open={open} />
+          </section>
+        ))}
+      </main>
+    </>
+  );
+}
 
 // The run: what happened, why and the result, your decision, what was not checked, the plan, one picture.
 function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: string) => void }) {
@@ -115,7 +134,7 @@ function Home({ page: p, link, open }: { page: RunPage; link: Link; open: (id: s
       )}
       {p.needs.map((n) => (
         <Mark key={n.view + n.text} kind="box" padding={[14, 0]} strokeWidth={1.4} className="need-box">
-          <a className="need" href={href([n.view])} onClick={(e) => { e.preventDefault(); open(n.view); }}>
+          <a className="need" href={STATIC ? viewHref(n.view) : href([n.view])} onClick={(e) => { e.preventDefault(); open(n.view); }}>
             <span className="lbl">{t("decision")}</span>
             <span className="q">{n.text}</span>
             <span className="arrow">→</span>
@@ -297,7 +316,7 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
             <section key={i} className="option">
               <p className="opt"><span>{String.fromCharCode(65 + i)}</span>{o.label}</p>
               <p>{o.effect}</p>
-              {o.instr && <Copy text={o.instr} />}
+              {o.instr && (STATIC ? <pre className="cmd">{o.instr}</pre> : <Copy text={o.instr} />)}
             </section>
           ))}
           <p className="faint small">{t("never_acts")}</p>
@@ -324,7 +343,9 @@ function Shots({ shots }: { shots: Shot[] }) {
       {shots.map((s) => (
         <figure key={s.label}>
           <span className="lbl">{s.label}</span>
-          {s.src
+          {s.src && STATIC
+            ? <img src={s.src} alt={`${s.label}: ${s.caption}`} />
+            : s.src
             ? <button className="shot" onClick={() => setBig(s)}><img src={s.src} alt={`${s.label}: ${s.caption}`} /></button>
             : <span className="shot none">{s.caption}</span>}
           {s.src && <figcaption>{s.caption}</figcaption>}
@@ -348,7 +369,7 @@ function Diff({ view, link }: { view: Extract<View, { kind: "diff" }>; link: Lin
   const diff = SAVED?.diffs[file] ?? { path: file, lines: [], cut: 0 };
   const lines = diff.lines;
   const range = focus ? diff.hunks?.[focus] : undefined;
-  const expanded = (b: number) => shown[b] ?? !!range;
+  const expanded = (b: number) => STATIC || (shown[b] ?? !!range); // no script to open a note
   const toggle = (b: number) => setShown((s) => ({ ...s, [b]: !(s[b] ?? !!range) }));
   let n = 0;
   let block = -1;
@@ -378,7 +399,7 @@ function Diff({ view, link }: { view: Extract<View, { kind: "diff" }>; link: Lin
               {...(note && { onClick: () => toggle(b) })}>
               <i>{kind === "del" ? "" : n++}</i><b>{kind === "add" ? "+" : kind === "del" ? "−" : ""}</b>{pad}<s>{text.slice(pad.length)}</s>
             </span>
-            {ends && (
+            {ends && !STATIC && (
               <button className="note-toggle" aria-expanded={expanded(b)} onClick={() => toggle(b)}>
                 {expanded(b) ? "▾" : "▸"} {t("note.open")}
               </button>
