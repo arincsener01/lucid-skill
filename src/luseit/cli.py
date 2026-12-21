@@ -12,11 +12,12 @@ from typing import Annotated
 import typer
 
 from luseit.facts.models import FactsDoc
+from luseit.git.baseline import repo_root
 from luseit.logs import environment_session, find_log
 from luseit.privacy import mask, redact
 from luseit.render.spec import RenderSpec
 from luseit.report import agent_input, facts_of, file_name, pick, render
-from luseit.web.export import static_page
+from luseit.web.export import page_file, run_file, static_page
 
 HELP = "Turn a coding agent's finished run into one page a person can follow."
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=HELP)
@@ -100,16 +101,13 @@ def report(
         until = datetime.fromisoformat(saved["until"]) if saved["until"] else None
     p = _pick(_log(log, session), run, base, until)
     raw = json.loads(spec.read_text(encoding="utf-8")) if spec else None
-    html, dropped, fell_back = render(p, raw)
+    (page, diffs), dropped, fell_back = render(p, raw)
+    html = page_file(page, diffs)
     for d in dropped:  # the agent reads these and may fix its spec once
         typer.echo(mask(f"dropped {d.path}: {d.reason}"), err=True)
     if fell_back:
         typer.echo("no valid narrative: the page shows the facts alone", err=True)
-    if static:
-        try:
-            html = static_page(html)
-        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
-            raise typer.BadParameter(str(e), param_hint="--static") from e
+    html = _static(html) if static else html
     target = out or Path("luseit") / file_name(p.run)
     target.parent.mkdir(parents=True, exist_ok=True)
     if not out:  # git ignores the folder: old reports must not show as a later run's changes
@@ -120,8 +118,35 @@ def report(
             json.dumps(redact(raw), ensure_ascii=False, indent=2), encoding="utf-8"
         )
     typer.echo(str(target.resolve()))
+    # A repository with a .luseit/ folder keeps each run as data, for its PR's page (PR Artifacts).
+    if (root := repo_root(Path.cwd())) and (root / ".luseit").is_dir():
+        saved = root / ".luseit" / Path(file_name(p.run)).with_suffix(".json")
+        saved.write_text(json.dumps(run_file(page, diffs), ensure_ascii=False), encoding="utf-8")
+        typer.echo(str(saved))
     if open_:
         open_report(target.resolve())
+
+
+@app.command("page")
+def page_cmd(
+    file: Annotated[Path, typer.Argument(help="A run kept in .luseit/ by `report`.")],
+    out: Annotated[Path, typer.Option(help="The HTML file.")],
+    static: Annotated[bool, typer.Option("--static", help="Every view drawn, no script.")] = False,
+) -> None:  # fmt: skip
+    """Draw a run kept in .luseit/ as one HTML file, with no session log or git at hand."""
+    data = json.loads(file.read_text(encoding="utf-8"))
+    html = page_file(data["page"], data["diffs"])
+    html = _static(html) if static else html
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(html.encode())
+    typer.echo(str(out.resolve()))
+
+
+def _static(html: str) -> str:
+    try:
+        return static_page(html)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        raise typer.BadParameter(str(e), param_hint="--static") from e
 
 
 def open_report(target: Path) -> None:

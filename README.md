@@ -34,6 +34,13 @@ facts file local because it contains the session log path used to rebuild the re
 pull request's Artifacts tab: every view is drawn once by a local Chrome, Chromium or Edge,
 and links open them without JavaScript. Diagrams and marks are fixed at that width and theme.
 
+## The run on its pull request
+
+Create a `.luseit/` folder in the repository, and `report` also writes the run there as
+`.luseit/<run>.json`: masked like the page, without screenshots. Commit it with the work.
+`luseit page .luseit/<run>.json --static --out page.html` draws it again without the session
+log or git, for a pull request's Artifacts tab. The prompt stays in it: it is the page's title.
+
 ## Screenshots
 
 A page can show how a screen looked before and after a run, from screenshots the agent took or images it read during the run. They are copied into the page, and a page is easy to pass on: check what is on them before you share it.
