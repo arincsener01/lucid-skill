@@ -51,8 +51,10 @@ def redact(value):
         result = {}
         for key, item in value.items():
             safe = mask(key)
-            if safe in result:
-                raise ValueError("Redaction would merge different report entries")
+            n = 1
+            while safe in result:  # two keys masked alike (two users' home dirs): keep both
+                n += 1
+                safe = f"{mask(key)} ({n})"
             if key == "src" and isinstance(item, str) and item.startswith("data:image/"):
                 result[safe] = item
             elif _FIELD.fullmatch(key) and isinstance(item, str):

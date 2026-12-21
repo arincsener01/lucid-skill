@@ -57,3 +57,9 @@ def test_private_config_and_email_do_not_leak_in_report():
         {"config/.env.local": {"lines": [("+", "CUSTOM=privateValue")]}},
     )
     assert "privateValue" not in html
+
+
+def test_keys_masked_alike_are_both_kept():
+    result = redact({"/home/alice/a.py": 1, "/home/bob/a.py": 2})
+    assert sorted(result.values()) == [1, 2]
+    assert "alice" not in str(result) and "bob" not in str(result)

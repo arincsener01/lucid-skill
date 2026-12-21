@@ -120,11 +120,11 @@ def open_report(target: Path) -> None:
     """Prefer a terminal split where supported, retaining the ordinary browser fallback."""
     if terminal := shutil.which("terminal-browser"):
         try:
-            result = subprocess.run(
-                [terminal, "open", "--split", "right", str(target)], check=False
-            )
-            if result.returncode == 0:
+            proc = subprocess.Popen([terminal, "open", "--split", "right", str(target)])
+            if proc.wait(timeout=5) == 0:
                 return
+        except subprocess.TimeoutExpired:
+            return  # still running: it stays open with the page, the report must not wait on it
         except OSError:
             pass
     webbrowser.open(target.as_uri())

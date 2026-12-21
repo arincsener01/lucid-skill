@@ -213,8 +213,9 @@ def test_open_shows_the_page_in_the_browser(tmp_path, monkeypatch):
     assert opened == [page.resolve().as_uri()]
 
 
-@pytest.mark.parametrize("result", [0, 1, None])
+@pytest.mark.parametrize("result", [0, 1, None, "running"])
 def test_open_prefers_terminal_browser_and_falls_back(tmp_path, monkeypatch, result):
+    import subprocess
     from types import SimpleNamespace
 
     from luseit.cli import open_report
@@ -224,16 +225,21 @@ def test_open_prefers_terminal_browser_and_falls_back(tmp_path, monkeypatch, res
     monkeypatch.setattr("shutil.which", lambda name: "terminal-browser")
     monkeypatch.setattr("webbrowser.open", opened.append)
 
-    def launch(args, *, check):
+    def wait(timeout):
+        if result == "running":  # a terminal-browser that stays open must not hang the report
+            raise subprocess.TimeoutExpired("terminal-browser", timeout)
+        return result
+
+    def launch(args):
         calls.append(args)
         if result is None:
             raise OSError("unsupported")
-        return SimpleNamespace(returncode=result)
+        return SimpleNamespace(wait=wait)
 
-    monkeypatch.setattr("subprocess.run", launch)
+    monkeypatch.setattr("subprocess.Popen", launch)
     open_report(page)
     assert calls == [["terminal-browser", "open", "--split", "right", str(page)]]
-    assert opened == ([] if result == 0 else [page.as_uri()])
+    assert opened == ([] if result in (0, "running") else [page.as_uri()])
 
 
 # --- only the run's own changes (NAR-75) ---------------------------------------------------
