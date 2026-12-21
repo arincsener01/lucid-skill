@@ -5,6 +5,9 @@ as on the server; the session token is never in it."""
 import base64
 import json
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 from luseit.privacy import redact, redact_diff
@@ -68,3 +71,32 @@ def _script(code: str) -> str:
 
 def _text(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# Shown when nothing is addressed: the run; an address opens its view. No script is left to run.
+STILL_STYLE = ("<style>.v{display:none}.v:target{display:block}"
+               "#page:not(:has(.v:target))>#luseit-home{display:block}</style>")  # fmt: skip
+BROWSERS = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome",
+            "msedge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe"]  # fmt: skip
+
+
+def static_page(html: str) -> str:
+    """The page drawn once by a headless browser, every view in it, with its scripts taken out:
+    for a place that runs none (a PR's Artifacts tab). Needs Chrome, Chromium or Edge."""
+    browser = next((b for b in map(shutil.which, BROWSERS) if b), None)
+    if not browser:
+        raise RuntimeError("--static needs Chrome, Chromium or Edge to draw the page")
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "page.html"
+        page.write_text(html, encoding="utf-8")
+        dom = subprocess.run(
+            [browser, "--headless=new", "--disable-gpu", f"--user-data-dir={Path(tmp) / 'profile'}",
+             "--window-size=900,1200", "--virtual-time-budget=20000", "--dump-dom",
+             page.as_uri() + "?static"],
+            capture_output=True, check=True, timeout=120,
+        ).stdout.decode("utf-8")  # fmt: skip
+    if 'id="luseit-home"' not in dom:
+        raise RuntimeError("the browser did not draw the page")
+    dom = re.sub(r"<script\b.*?</script>", "", dom, flags=re.S)
+    return "<!DOCTYPE html>\n" + dom.replace("</head>", STILL_STYLE + "</head>", 1)

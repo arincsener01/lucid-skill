@@ -16,6 +16,7 @@ from luseit.logs import environment_session, find_log
 from luseit.privacy import mask, redact
 from luseit.render.spec import RenderSpec
 from luseit.report import agent_input, facts_of, file_name, pick, render
+from luseit.web.export import static_page
 
 HELP = "Turn a coding agent's finished run into one page a person can follow."
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=HELP)
@@ -88,6 +89,8 @@ def report(
                                              "Default: ./luseit/<run>.html")] = None,
     keep_spec: Annotated[bool, typer.Option(help="Keep a copy of the spec next to it.")] = False,
     open_: Annotated[bool, typer.Option("--open", help="Open the report.")] = False,
+    static: Annotated[bool, typer.Option("--static", help="Every view drawn, no script: "
+                                         "for a PR's Artifacts tab. Needs Chrome/Edge.")] = False,
 ) -> None:  # fmt: skip
     """Validate the spec against the run's facts and write the run as one HTML file."""
     until = None
@@ -102,6 +105,11 @@ def report(
         typer.echo(mask(f"dropped {d.path}: {d.reason}"), err=True)
     if fell_back:
         typer.echo("no valid narrative: the page shows the facts alone", err=True)
+    if static:
+        try:
+            html = static_page(html)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            raise typer.BadParameter(str(e), param_hint="--static") from e
     target = out or Path("luseit") / file_name(p.run)
     target.parent.mkdir(parents=True, exist_ok=True)
     if not out:  # git ignores the folder: old reports must not show as a later run's changes

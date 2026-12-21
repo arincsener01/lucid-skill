@@ -30,6 +30,10 @@ in exported text. It hides diff lines for sensitive files such as `.env` and
 pixels, and custom secrets can escape pattern matching. Keep the intermediate
 facts file local because it contains the session log path used to rebuild the report.
 
+`report --static` writes a copy that runs no script, for places that run none, such as a
+pull request's Artifacts tab: every view is drawn once by a local Chrome, Chromium or Edge,
+and links open them without JavaScript. Diagrams and marks are fixed at that width and theme.
+
 ## Screenshots
 
 A page can show how a screen looked before and after a run, from screenshots the agent took or images it read during the run. They are copied into the page, and a page is easy to pass on: check what is on them before you share it.
