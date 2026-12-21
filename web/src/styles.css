@@ -68,6 +68,7 @@ h2{font:400 clamp(23px,5vw,36px)/1.15 "Instrument Serif",serif;margin:clamp(16px
 .plan li{margin:4px 0}
 .ev{display:block;font-size:14px;color:var(--faint);border:0;margin-top:1px}
 .picture{margin:0 0 var(--gap)}
+.inside{margin:8px 0 28px}
 .caption{font:400 20px/1.4 "Instrument Serif",serif;font-style:italic;color:var(--soft);margin:0 0 10px}
 .diagram{margin:0;display:flex;justify-content:center;min-height:140px}
 .diagram.listed{display:block;min-height:0}

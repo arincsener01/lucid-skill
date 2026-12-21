@@ -45,7 +45,7 @@ def titles(block) -> list[str]:
     raise AssertionError(t)
 
 
-def opens(key, title, behind, tests, words=("", "", "")):
+def opens(key, title, behind, tests, words=("", "", ""), inside=None):
     return f"part:{key}" if any(files for files, _ in behind) else None
 
 
@@ -109,7 +109,7 @@ def test_a_part_of_a_sequence_opens_what_its_calls_reach_and_a_lone_one_nothing(
 
     seen = {}
 
-    def record(key, title, behind, tests, words=("", "", "")):
+    def record(key, title, behind, tests, words=("", "", ""), inside=None):
         seen[key] = behind
         assert not tests  # only a changed file is worth a click here
         return opens(key, title, behind, tests)
@@ -141,3 +141,22 @@ def test_titles_are_plain_text_on_one_line_and_ids_are_luseits_own():
     assert d["nodes"][0]["title"] == '<img src=x onerror=alert(1)> "quoted" #1;'
     long = drawing(block(type="chain", steps=[node | {"title": "x" * 500}]), opens)
     assert len(long["nodes"][0]["title"]) == 120
+
+
+def test_a_participant_opens_its_own_words_and_inside_when_parts_tells_them():
+    seen = {}
+
+    def record(key, title, behind, tests, words=("", "", ""), inside=None):
+        seen[key] = (behind, words, inside and inside.type)
+
+    inside = {"type": "graph", "nodes": [{"id": "a", "title": "A", "refs": ["f1"]}]}
+    part = {"name": "API", "after": "Takes a code.", "inside": inside, "refs": ["f2"],
+            "files": ["api.py"]}  # fmt: skip
+    drawing(
+        block(type="sequence", participants=["Form", "API"], parts=[part],
+              messages=[{"id": "m", "title": "asks", "sender": "Form", "receiver": "API",
+                         "files": ["form.py"], "refs": ["f1"]}]),
+        record,
+    )  # fmt: skip
+    assert seen["p0"] == ([(["form.py"], ["f1"])], ("", "", ""), None)
+    assert seen["p1"] == ([(["api.py"], ["f2"])], ("", "", "Takes a code."), "graph")

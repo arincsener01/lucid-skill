@@ -55,7 +55,7 @@ export type View = Base &
     | { kind: "test"; passed: boolean }
     | { kind: "where"; files: { path: string; gist: string; stat: string; view: string }[] }
     | { kind: "claims"; rows: { said: string; tone: "ok" | "bad" | "open" | "unsaid"; ev: string }[] }
-    | { kind: "impact"; rows: { area: string; text: string; shots?: Shot[] }[] }
+    | { kind: "impact"; rows: { area: string; text: string; shots?: Shot[] }[]; drawing?: Boxes; illustration?: string } // drawing: a part from the inside
     | {
         kind: "decision";
         question: string;

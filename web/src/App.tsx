@@ -237,14 +237,22 @@ function Body({ view: v, marks, link, open }: { view: View; marks: RunPage["mark
       );
     case "impact":
       return (
-        <ul className="plain">
-          {v.rows.map((r, i) => (
-            <li key={i}>
-              <span className="lbl">{r.area}</span>
-              <span>{marked(r.text, marks, link)}{!!r.shots?.length && <Shots shots={r.shots} />}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          {v.drawing && (
+            <section className="inside">
+              <p className="lbl">{t("inside")}</p>
+              <Diagram drawing={v.drawing} title={v.title} illustration={v.illustration ?? ""} open={open} />
+            </section>
+          )}
+          <ul className="plain">
+            {v.rows.map((r, i) => (
+              <li key={i}>
+                <span className="lbl">{r.area}</span>
+                <span>{marked(r.text, marks, link)}{!!r.shots?.length && <Shots shots={r.shots} />}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       );
     case "decision":
       return (
