@@ -1,7 +1,8 @@
 """luseit: `facts` for the agent to read, `report` to turn its spec into one HTML file."""
 
 import json
-import os
+import shutil
+import subprocess
 import sys
 import webbrowser
 from datetime import datetime
@@ -11,7 +12,8 @@ from typing import Annotated
 import typer
 
 from luseit.facts.models import FactsDoc
-from luseit.logs import find_log
+from luseit.logs import environment_session, find_log
+from luseit.privacy import mask, redact
 from luseit.render.spec import RenderSpec
 from luseit.report import agent_input, facts_of, file_name, pick, render
 
@@ -29,7 +31,7 @@ Log = Annotated[
 ]
 Session = Annotated[
     str | None,
-    typer.Option(help="Session id. Default: $CODEX_THREAD_ID, else $CLAUDE_CODE_SESSION_ID."),
+    typer.Option(help="Session id. Defaults to the current Codex or Claude Code session."),
 ]
 RunId = Annotated[
     str | None,
@@ -47,9 +49,8 @@ Base = Annotated[
 
 def _log(log: Path | None, session: str | None) -> Path:
     try:
-        # Codex first: one started from a Claude Code terminal inherits its session id too.
-        env = os.environ.get("CODEX_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID")
-        return find_log(Path.cwd(), log, session or env)
+        cwd = Path.cwd()
+        return find_log(cwd, log, session or (None if log else environment_session(cwd)))
     except LookupError as e:
         raise typer.BadParameter(str(e)) from e
 
@@ -86,7 +87,7 @@ def report(
     out: Annotated[Path | None, typer.Option(help="The HTML file. "
                                              "Default: ./luseit/<run>.html")] = None,
     keep_spec: Annotated[bool, typer.Option(help="Keep a copy of the spec next to it.")] = False,
-    open_: Annotated[bool, typer.Option("--open", help="Open the page in the browser.")] = False,
+    open_: Annotated[bool, typer.Option("--open", help="Open the report.")] = False,
 ) -> None:  # fmt: skip
     """Validate the spec against the run's facts and write the run as one HTML file."""
     until = None
@@ -98,7 +99,7 @@ def report(
     raw = json.loads(spec.read_text(encoding="utf-8")) if spec else None
     html, dropped, fell_back = render(p, raw)
     for d in dropped:  # the agent reads these and may fix its spec once
-        typer.echo(f"dropped {d.path}: {d.reason}", err=True)
+        typer.echo(mask(f"dropped {d.path}: {d.reason}"), err=True)
     if fell_back:
         typer.echo("no valid narrative: the page shows the facts alone", err=True)
     target = out or Path("luseit") / file_name(p.run)
@@ -107,10 +108,26 @@ def report(
         (target.parent / ".gitignore").write_text("*\n")
     target.write_bytes(html.encode())
     if keep_spec and spec:
-        target.with_suffix(".spec.json").write_bytes(spec.read_bytes())
+        target.with_suffix(".spec.json").write_text(
+            json.dumps(redact(raw), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     typer.echo(str(target.resolve()))
-    if open_:  # no browser (a sandbox, ssh) is fine: the path is printed
-        webbrowser.open(target.resolve().as_uri())
+    if open_:
+        open_report(target.resolve())
+
+
+def open_report(target: Path) -> None:
+    """Prefer a terminal split where supported, retaining the ordinary browser fallback."""
+    if terminal := shutil.which("terminal-browser"):
+        try:
+            proc = subprocess.Popen([terminal, "open", "--split", "right", str(target)])
+            if proc.wait(timeout=5) == 0:
+                return
+        except subprocess.TimeoutExpired:
+            return  # still running: it stays open with the page, the report must not wait on it
+        except OSError:
+            pass
+    webbrowser.open(target.as_uri())
 
 
 @schema.command("render")

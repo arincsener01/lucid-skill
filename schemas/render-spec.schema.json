@@ -42,6 +42,17 @@
           "title": "Files",
           "type": "array"
         },
+        "focus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeFocus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -102,6 +113,24 @@
         "steps"
       ],
       "title": "Chain",
+      "type": "object"
+    },
+    "CodeFocus": {
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "hunk": {
+          "title": "Hunk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "hunk"
+      ],
+      "title": "CodeFocus",
       "type": "object"
     },
     "Edge": {
@@ -247,6 +276,17 @@
           "title": "Files",
           "type": "array"
         },
+        "focus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeFocus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "group": {
           "anyOf": [
             {
@@ -367,6 +407,11 @@
           "title": "Area",
           "type": "string"
         },
+        "part": {
+          "default": "",
+          "title": "Part",
+          "type": "string"
+        },
         "refs": {
           "items": {
             "type": "string"
@@ -464,6 +509,17 @@
           },
           "title": "Files",
           "type": "array"
+        },
+        "focus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeFocus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "title": "Id",
@@ -575,6 +631,17 @@
           },
           "title": "Files",
           "type": "array"
+        },
+        "focus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeFocus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "inside": {
           "anyOf": [

@@ -67,6 +67,15 @@ def facts_input(facts: dict, new, language: str = "auto",
     """luseit's narrator input without previous_spec: the agent writes the spec once."""
     plan = facts.get("plan") or {}
     gists = {c.path: g for c in changes if (g := gist(c))}
+    hunks = {}
+    remaining = 60
+    for c in changes:
+        if remaining and c.hunks and not c.binary:
+            hunks[c.path] = [
+                {"id": h.hunk_id, "symbol": function_name(h), "new_start": h.new_start}
+                for h in c.hunks[: min(12, remaining)]
+            ]
+            remaining -= len(hunks[c.path])
     return {
         "prompt": facts["prompt"],
         "language": language,
@@ -81,6 +90,7 @@ def facts_input(facts: dict, new, language: str = "auto",
             "files": [
                 {k: f[k] for k in ("path", "old_path", "status", "added", "removed", "mix")}
                 | ({"edits": gists[f["path"]]} if f["path"] in gists else {})
+                | ({"hunks": hunks[f["path"]]} if f["path"] in hunks else {})
                 for f in facts["files"]
             ],
             "plan": [

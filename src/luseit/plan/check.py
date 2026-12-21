@@ -78,7 +78,7 @@ def check_step(
     missing = []
     if kw.mentions(step.text, kw.TEST_WORDS):
         tested = any(kw.TEST_PATH.search(f.replace("\\", "/")) for f in files) or any(
-            kw.TEST_COMMAND.search(c) for c in commands
+            kw.TEST_COMMAND.search(kw.command_text(c)) for c in commands
         )
         if not tested:
             missing.append("marked done, no test changed")

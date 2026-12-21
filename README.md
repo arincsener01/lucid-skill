@@ -14,6 +14,22 @@ npx skills add arincsener01/lucid-skill --skill luseit
 
 Then `/luseit` in Claude Code, `$luseit` in Codex.
 
+## Terminal browser
+
+When [terminal-browser](https://github.com/zenbu-labs/terminal-browser) is installed
+and available on PATH, `report --open` attempts to open the saved HTML in a right
+split. If the command is unavailable or fails, the default browser opens the report.
+The same local HTML and keyboard navigation work in either browser. See the project's
+installation instructions for supported terminals and Windows/WSL requirements.
+
+## Sharing a report
+
+Luseit masks common credentials, email addresses and home directory usernames
+in exported text. It hides diff lines for sensitive files such as `.env` and
+`.npmrc`. Review the HTML before sharing it. Screenshots retain their original
+pixels, and custom secrets can escape pattern matching. Keep the intermediate
+facts file local because it contains the session log path used to rebuild the report.
+
 ## Screenshots
 
 A page can show how a screen looked before and after a run, from screenshots the agent took or images it read during the run. They are copied into the page, and a page is easy to pass on: check what is on them before you share it.

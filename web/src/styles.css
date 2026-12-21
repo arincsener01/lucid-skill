@@ -48,6 +48,8 @@ h2{font:400 clamp(23px,5vw,36px)/1.15 "Instrument Serif",serif;margin:clamp(16px
 .rows dd{margin:0}
 .marked a.go{border:0}
 .plain .marked a.go{display:inline}
+.row-next{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px;font-size:13px;color:var(--soft)}
+.plain .row-next a.go{display:inline;border-bottom:1px solid var(--ghost)}
 .impact-link{margin:2px 0 34px;font-size:17px}
 .impact-link .faint{font-size:14px;margin-left:8px}  /* a marked phrase stays in its sentence */
 .cmd{font:13px/1.6 ui-monospace,Consolas,monospace;color:var(--soft);white-space:pre-wrap;word-break:break-all;border-left:2px solid var(--hair);padding:2px 0 2px 12px;margin:0 0 28px}
@@ -126,6 +128,8 @@ details summary{cursor:pointer;color:var(--faint);font-size:14px}
 .said{font:400 21px/1.35 "Instrument Serif",serif}
 .plain li{display:grid;grid-template-columns:minmax(72px,max-content) 1fr;gap:16px;align-items:baseline}
 .plain.files li{grid-template-columns:1fr}
+.history li{grid-template-columns:minmax(90px,max-content) minmax(0,1fr);overflow-wrap:anywhere}
+.history .ev{display:block;margin-top:4px}
 .mono{font:14px ui-monospace,"SF Mono",Menlo,monospace}
 .facts{margin-top:44px}
 .facts ul{list-style:none;padding:0;margin:12px 0 0;font-size:14px;color:var(--soft)}

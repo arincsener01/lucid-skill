@@ -64,6 +64,15 @@ def diff(repo: Path, baseline: Baseline, paths: list[str] | None = None) -> list
             shutil.copy2(real, index)  # keeps its mtime: git rechecks files written since
         env = {"GIT_INDEX_FILE": str(index)}
         if new:
+            # Intent-to-add can write the empty blob. Keep that out of a read-only .git.
+            objects = Path(tmp) / "objects"
+            objects.mkdir()
+            original = git(repo, "rev-parse", "--git-path", "objects").strip()
+            alternates = [str(repo / original)]
+            if existing := os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES"):
+                alternates.append(existing)
+            env["GIT_OBJECT_DIRECTORY"] = str(objects)
+            env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = os.pathsep.join(alternates)
             git(repo, "add", "--intent-to-add", "--", *new, env=env)
         patch = git(
             repo,

@@ -101,6 +101,17 @@ def test_golden_edits_are_the_agents(tmp_path, case):
     assert all(c.touched_by for c in changes if c.path != "NOTES.txt")
 
 
+def test_new_file_diff_keeps_objects_and_index_out_of_the_repository(repo):
+    base = take(repo, "read-only")
+    write(repo / "new.py", "return_value = 1\n")
+    objects = repo / ".git/objects"
+    before = set(objects.rglob("*"))
+    index = (repo / ".git/index").read_bytes()
+    assert [c.path for c in diff(repo, base)] == ["new.py"]
+    assert set(objects.rglob("*")) == before
+    assert (repo / ".git/index").read_bytes() == index
+
+
 def test_baseline_leaves_tree_index_and_stash_alone(repo):
     write(repo / "a.py", "staged\n")
     run(repo, "add", "a.py")

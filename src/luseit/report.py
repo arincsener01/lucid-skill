@@ -18,13 +18,14 @@ from luseit.git.baseline import EMPTY_TREE, Baseline, GitError, edited_repo, git
 from luseit.git.diff import NOT_A_REPO, FileChange, attribute, diff
 from luseit.i18n import code
 from luseit.narrate import facts_input, with_fact_flags
+from luseit.privacy import redact
 from luseit.render.validate import Dropped, validate
 from luseit.runs.bus import Run
 from luseit.runs.segment import event_time
 from luseit.runs.watch import RunWatcher, collect
 from luseit.web.export import page_file
 from luseit.web.page import build as build_page
-from luseit.web.page import cost_line, row
+from luseit.web.page import cost_line, evidence_history, row
 
 MAX_DIFF_LINES = 400  # per file, as luseit's server sent it
 # The prompt that only calls the skill: Claude Code's slash command block, or "/x" or "$x"
@@ -151,53 +152,89 @@ def agent_input(p: Picked, doc: FactsDoc) -> dict:
             "base": p.base,
             "until": p.until.isoformat() if p.until else None,
         },
-        **facts_input(facts, doc.facts, "auto", p.changes),
+        **redact(facts_input(facts, doc.facts, "auto", p.changes)),
+        **({"notes": redact(p.notes)} if p.notes else {}),
     }
 
 
 def diffs(changes: list[FileChange], page: dict) -> dict[str, dict]:
-    """Every diff view's file, cut so that one huge file cannot stall the page (server.diff)."""
+    """Store lines once per file. Hunk offsets include the header and exclude the end."""
     files = {v["file"] for v in page["views"].values() if v["kind"] == "diff"}
     out = {}
     for c in changes:
         if c.path in files:
-            lines = [line for hunk in c.hunks for line in [(" ", hunk.header), *hunk.lines]]
-            out[c.path] = {"path": c.path, "lines": lines[:MAX_DIFF_LINES],
-                           "cut": max(0, len(lines) - MAX_DIFF_LINES)}  # fmt: skip
+            lines, ranges = [], {}
+            total = 0
+            for h in c.hunks:
+                total += 1 + len(h.lines)
+                start = len(lines)
+                if start >= MAX_DIFF_LINES:
+                    continue
+                lines.append((" ", h.header))
+                visible = h.lines[: MAX_DIFF_LINES - len(lines)]
+                lines.extend(visible)
+                if any(mark in ("+", "-") for mark, _ in visible):
+                    ranges[h.hunk_id] = {
+                        "start": start,
+                        "end": len(lines),
+                        "truncated": len(visible) < len(h.lines),
+                    }
+            out[c.path] = {"path": c.path, "lines": lines, "cut": total - len(lines)}
+            if ranges:
+                out[c.path]["hunks"] = ranges
+    for view in page["views"].values():
+        if not (focus := view.get("focus")):
+            continue
+        path = view["file"]
+        if focus not in out[path].get("hunks", {}):
+            # No changed line survived the cap. Show the file without a link back to itself.
+            del view["focus"]
+            view["unavailable"] = True
+            view["next"] = [link for link in view.get("next", []) if link[1] != f"file:{path}"]
     return out
 
 
-def with_notes(out: dict[str, dict], notes: list, page: dict) -> list[Dropped]:
-    """Each note on the first changed block of its file holding its line, as the page counts
-    blocks (web/src/App.tsx Diff): a run of + / - lines. A test run every note leans on says
-    nothing about one block, so a note links only a run of its own. Returns the notes no
-    block holds."""
-    runs = [{f"test:{r}" for r in n.refs} & page["views"].keys() for n in notes]
-    shared = set.intersection(*runs) if len(runs) > 1 else set()
+def with_notes(out: dict[str, dict], notes: list, page: dict, facts: dict) -> list[Dropped]:
+    """Each note on the unique changed block of its file holding its line, as the page counts
+    blocks (web/src/App.tsx Diff): a run of + / - lines. Shared checks are labelled as
+    general evidence. Returns the notes no block holds."""
+    shared = {r for n in notes for r in n.refs if sum(r in other.refs for other in notes) > 1}
     dropped = []
-    for n, mine in zip(notes, runs, strict=True):
+    for n in notes:
         diff = out.get(n.file)
         at = _block_holding(diff["lines"], n.line.strip()) if diff else None
         if at is None:
             dropped.append(
-                Dropped(path=f"notes[{n.file}]", reason=f"no changed line holds {n.line!r}")
+                Dropped(path=f"notes[{n.file}]", reason=f"no unique changed block holds {n.line!r}")
             )
             continue
-        note = {"what": n.what, "why": n.why, "test": min(mine - shared, default="")}
-        diff.setdefault("notes", {}).setdefault(str(at), note)
+        if str(at) in diff.get("notes", {}):
+            continue
+        history = evidence_history(
+            f"note:{n.file}:{at}", n.refs, facts, page["views"], page["language"], shared=shared
+        )
+        note = {"what": n.what, "why": n.why, "test": "", "history": history}
+        diff.setdefault("notes", {})[str(at)] = note
+        if history:
+            for ref in page["views"][history]["refs"]:
+                page["facts"][ref] = [facts[ref]["kind"], facts[ref]["summary"]]
     return dropped
 
 
 def _block_holding(lines: list[tuple[str, str]], words: str) -> int | None:
+    """A repeated fragment is safe only within one changed block."""
     block = -1
+    found = None
     for i, (mark, text) in enumerate(lines):
         if mark == " ":
             continue
         if i == 0 or lines[i - 1][0] == " ":
             block += 1
         if words in text:
-            return block
-    return None
+            if found is not None and block != found:
+                return None
+            found = block
+    return found
 
 
 def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
@@ -212,7 +249,9 @@ def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
                       row(p.run, language, status))  # fmt: skip
     page["cost"] = cost_line(p.spent, language)
     out = diffs(p.changes, page)
-    dropped = checked.dropped + with_notes(out, spec.notes, page)
+    dropped = checked.dropped + with_notes(
+        out, spec.notes, page, {f["id"]: f for f in facts["facts"]}
+    )
     return page_file(page, out), dropped, checked.fallback
 
 

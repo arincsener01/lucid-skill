@@ -14,8 +14,9 @@ export interface FileDiff {
   path: string;
   lines: [string, string][]; // (" " | "+" | "-", text); a hunk header comes as " "
   cut: number;
+  hunks?: Record<string, { start: number; end: number; truncated: boolean }>;
   // a changed block (a run of + / − lines, counted from 0) told in words (NAR-80)
-  notes?: Record<string, { what: string; why: string; test: string }>;
+  notes?: Record<string, { what: string; why: string; test: string; history?: string | null }>;
 }
 
 // A picture as data (src/luseit/web/drawing.py). view: what a part opens; null: nothing.
@@ -51,11 +52,16 @@ interface Base {
 export type View = Base &
   (
     | { kind: "diagram"; drawing: Boxes | Sequence; illustration: string } // illustration: what no fact backs
-    | { kind: "diff"; file: string; binary: boolean }
-    | { kind: "test"; passed: boolean }
+    | { kind: "diff"; file: string; binary: boolean; focus?: string; unavailable?: boolean }
+    | { kind: "test"; passed: boolean; status?: "passed" | "failed" | "unknown"; check?: string }
+    | { kind: "history"; scope: string; rows: {
+        ref: string; kind: "test_run" | "build_run" | "edit"; label: string; title: string;
+        detail: string; status?: "passed" | "failed" | "unknown"; view?: string;
+        next?: [string, string][];
+      }[] }
     | { kind: "where"; files: { path: string; gist: string; stat: string; view: string }[] }
     | { kind: "claims"; rows: { said: string; tone: "ok" | "bad" | "open" | "unsaid"; ev: string }[] }
-    | { kind: "impact"; rows: { area: string; text: string; shots?: Shot[] }[]; drawing?: Boxes; illustration?: string } // drawing: a part from the inside
+    | { kind: "impact"; rows: { area: string; text: string; refs?: string[]; shots?: Shot[]; next?: [string, string][] }[]; drawing?: Boxes; illustration?: string } // drawing: a part from the inside
     | {
         kind: "decision";
         question: string;

@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path
 
+from luseit.privacy import redact, redact_diff
+
 STATIC = Path(__file__).parent / "static"
 SCRIPT = re.compile(r'\s*<script type="module" crossorigin src="(/assets/[^"]+)"></script>')
 STYLE = re.compile(r'\s*<link rel="stylesheet" crossorigin href="(/assets/[^"]+)">')
@@ -17,6 +19,15 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
 
 
 def page_file(page: dict, diffs: dict[str, dict], static: Path = STATIC) -> str:
+    page = redact(page)
+    diffs = redact(
+        {
+            path: {**diff, "lines": list(redact_diff(path, diff["lines"]))}
+            if "lines" in diff
+            else diff
+            for path, diff in diffs.items()
+        }
+    )
     html = (static / "index.html").read_text(encoding="utf-8")
     script, style = SCRIPT.search(html), STYLE.search(html)
     if not (script and style):

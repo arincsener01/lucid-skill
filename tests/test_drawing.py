@@ -8,7 +8,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from luseit.render.spec import Block, RenderSpec
-from luseit.web.drawing import drawing
+from luseit.web.drawing import drawing, part_views
 
 SPECS = Path(__file__).parent / "render"
 
@@ -45,12 +45,27 @@ def titles(block) -> list[str]:
     raise AssertionError(t)
 
 
-def opens(key, title, behind, tests, words=("", "", ""), inside=None):
+def opens(key, title, behind, tests, words=("", "", ""), inside=None, focus=None):
     return f"part:{key}" if any(files for files, _ in behind) else None
 
 
 def block(**raw):
     return TypeAdapter(Block).validate_python(raw)
+
+
+def test_part_names_resolve_to_the_drawn_view_not_the_models_id():
+    graph = block(type="graph", nodes=[
+        {"id": "arbitrary-name", "title": "A", "refs": ["f1"], "files": ["a.py"]},
+        {"id": "without-view", "title": "B", "refs": ["f1"]},
+    ])  # fmt: skip
+    assert part_views(graph, drawing(graph, opens)) == {"arbitrary-name": "part:n0"}
+    sequence = block(type="sequence", participants=["Form", "API"], messages=[
+        {"id": "m", "title": "asks", "sender": "Form", "receiver": "API",
+         "files": ["a.py"], "refs": ["f1"]},
+    ])  # fmt: skip
+    assert part_views(sequence, drawing(sequence, opens)) == {
+        "Form": "part:p0", "API": "part:p1",
+    }  # fmt: skip
 
 
 def drawn(d: dict) -> list[str]:
@@ -109,7 +124,7 @@ def test_a_part_of_a_sequence_opens_what_its_calls_reach_and_a_lone_one_nothing(
 
     seen = {}
 
-    def record(key, title, behind, tests, words=("", "", ""), inside=None):
+    def record(key, title, behind, tests, words=("", "", ""), inside=None, focus=None):
         seen[key] = behind
         assert not tests  # only a changed file is worth a click here
         return opens(key, title, behind, tests)
@@ -146,7 +161,7 @@ def test_titles_are_plain_text_on_one_line_and_ids_are_luseits_own():
 def test_a_participant_opens_its_own_words_and_inside_when_parts_tells_them():
     seen = {}
 
-    def record(key, title, behind, tests, words=("", "", ""), inside=None):
+    def record(key, title, behind, tests, words=("", "", ""), inside=None, focus=None):
         seen[key] = (behind, words, inside and inside.type)
 
     inside = {"type": "graph", "nodes": [{"id": "a", "title": "A", "refs": ["f1"]}]}

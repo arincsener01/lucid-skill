@@ -3,7 +3,7 @@ decide, what was not checked, the plan, one picture, and views to open one at a 
 
 Everything here comes from facts luseit read or from the validated spec; a view the facts cannot
 back is left out, never filled in. Text from the agent and the model goes out as data, and the
-page prints it as plain text. Diffs stay out: the page asks /diff for a file when it opens it.
+page prints it as plain text. Diff views share one set of lines per file.
 
 Views are addressed by id: "map", "claims", "where", "impact", "file:<path>",
 "test:<fact id>", "need:<n>", and "part:<id>" for what a part of the picture opens.
@@ -23,10 +23,10 @@ from luseit.models import Message, ToolCall
 from luseit.plan.check import check
 from luseit.plan.extract import extract
 from luseit.render.fallback import proof_runs, test_runs
-from luseit.render.spec import RenderSpec
+from luseit.render.spec import ImpactLine, RenderSpec
 from luseit.render.validate import SENTENCE_END, same_words
 from luseit.runs.bus import Run
-from luseit.web.drawing import drawing
+from luseit.web.drawing import drawing, part_views
 
 TAG = re.compile(r"^</?[\w-]+[^>]*>$")
 OPENED = {  # what the agent opened with gh, as (kind, the command, the URL gh printed)
@@ -130,12 +130,30 @@ def _opener(changes, facts: dict, views: dict, language: str = "en"):
     facts touched."""
     by_path = {c.path: c for c in changes}
 
-    def opens(key, title, behind, tests, words=("", "", ""), inside=None) -> str | None:
+    def opens(
+        key, title, behind, tests, words=("", "", ""), inside=None, *, focus=None
+    ) -> str | None:
         refs = list(dict.fromkeys(r for _, rs in behind for r in rs))
         paths = [p for fs, rs in behind
                  for p in fs or [p for r in rs for p in _file_of(facts.get(r, {}))]]  # fmt: skip
         mine = [by_path[p] for p in dict.fromkeys(paths) if p in by_path]
         sub, before, after = words
+        links = [[c.path, f"file:{c.path}"] for c in mine]
+        target = None
+        if focus and any(c.path == focus.file for c in mine):
+            # Keep each box's title and evidence even when two boxes share the same hunk.
+            target = f"code:{key}:{focus.hunk}"
+            full = f"file:{focus.file}"
+            others = [link for link in links if link[1] != full]
+            views[target] = {
+                **views[full],
+                "title": title,
+                "takeaway": focus.file,
+                "refs": refs,
+                "focus": focus.hunk,
+                "next": [[tr(language, "page.next.full"), full], *others],
+            }
+            links = [[focus.file, target], *others]
         if before or after or inside:  # the part in words; below it, its files and own test run
             runs = [f"test:{r}" for r in refs if f"test:{r}" in views]
             views[f"part:{key}"] = {
@@ -145,15 +163,20 @@ def _opener(changes, facts: dict, views: dict, language: str = "en"):
                 "rows": [{"area": tr(language, f"page.row.{a}"), "text": t, "refs": []}
                          for a, t in (("before", before), ("after", after)) if t],
                 "refs": refs,
-                "next": [[c.path, f"file:{c.path}"] for c in mine[:MAX_NEXT]]
+                "next": links[:MAX_NEXT]
                 + [[tr(language, "page.next.test"), r] for r in runs[:1]],
             }  # fmt: skip
             if inside:  # its boxes go straight to the code: no words of their own in between
                 views[f"part:{key}"]["drawing"] = drawing(
-                    inside, lambda k, title, behind, *_: opens(f"{key}.{k}", title, behind, True)
+                    inside,
+                    lambda k, title, behind, *_, focus=None: opens(
+                        f"{key}.{k}", title, behind, True, focus=focus
+                    ),
                 )
                 views[f"part:{key}"]["illustration"] = _illustration(inside, language)
             return f"part:{key}"
+        if target:
+            return target
         if not mine:
             return next((f"test:{r}" for r in refs if tests and f"test:{r}" in views), None)
         if len(mine) == 1:
@@ -218,15 +241,112 @@ def _decision(flag, act: dict | None, language: str) -> dict:
     }
 
 
+CHECKS = ("test_run", "build_run")
+
+
+def _status(fact: dict) -> str:
+    status = (fact.get("data") or {}).get("status")
+    return status if status in ("passed", "failed") else "unknown"
+
+
 def _test(fact: dict, language: str = "en") -> dict:
-    passed = (fact.get("data") or {}).get("status") == "passed"
+    status = _status(fact)
+    passed = status == "passed"
     return {
         "kind": "test",
         "title": fact["summary"],
-        "takeaway": tr(language, "page.test.passed" if passed else "page.test.failed"),
+        "takeaway": tr(language, f"page.test.{status}"),
         "passed": passed,
+        "status": status,
+        "check": tr(language, f"page.check.{fact['kind']}"),
         "refs": [fact["id"]],
     }
+
+
+def evidence_history(
+    key: str,
+    refs: list[str],
+    facts: dict,
+    views: dict,
+    language: str,
+    *,
+    general: bool = False,
+    shared: set[str] | frozenset[str] = frozenset(),
+) -> str | None:
+    """Only cited edits and checks, in recorded order. A reference is not a coverage claim."""
+    selected = [f for f in facts.values() if f["id"] in refs and f["kind"] in (*CHECKS, "edit")]
+    if not any(f["kind"] in CHECKS for f in selected):
+        return None
+    rows = []
+    for f in selected:
+        fid, kind = f["id"], f["kind"]
+        row = {
+            "ref": fid,
+            "kind": kind,
+            "label": tr(language, f"page.check.{kind}"),
+            "title": f["summary"],
+            "detail": "",
+        }
+        if kind in CHECKS:
+            row["status"] = _status(f)
+            row["detail"] = tr(language, f"page.test.{row['status']}")
+            if fid in shared:
+                row["label"] = tr(language, "page.check.shared", kind=row["label"])
+            row["view"] = f"test:{fid}"
+            views.setdefault(row["view"], _test(f, language))
+        elif not (f.get("data") or {}).get("failed"):
+            paths = list(dict.fromkeys(p for p in _file_of(f) if f"file:{p}" in views))
+            if len(paths) == 1:
+                row["view"] = f"file:{paths[0]}"
+            elif paths:
+                row["next"] = [[p, f"file:{p}"] for p in paths]
+        rows.append(row)
+    target = f"history:{key}"
+    views[target] = {
+        "kind": "history",
+        "title": tr(language, "page.history.title"),
+        "takeaway": tr(language, "page.history.run" if general else "page.history.related"),
+        "scope": tr(language, "page.history.scope"),
+        "rows": rows,
+        "refs": [r["ref"] for r in rows],
+    }
+    return target
+
+
+def _impact_rows(impact: list[ImpactLine], parts: dict[str, str], facts: dict, views: dict,
+                 events: list, language: str) -> list[dict]:  # fmt: skip
+    """One path to the part or code, and one to a referenced check, when they exist."""
+    rows = []
+    shared = {
+        r for line in impact for r in line.refs if sum(r in other.refs for other in impact) > 1
+    }
+    for i, line in enumerate(impact):
+        next_views = []
+        target = parts.get(line.part)
+        if target and target in views:
+            label = "code" if views[target]["kind"] == "diff" else "part"
+            next_views.append([tr(language, f"page.impact.{label}"), target])
+        else:
+            # Without an explicit part, a single changed file reached by successful edits
+            # is still worth opening. A shared test or prompt does not pick a file.
+            files = {
+                path for ref in line.refs if (fact := facts.get(ref, {})).get("kind") == "edit"
+                and not (fact.get("data") or {}).get("failed")
+                for path in _file_of(fact) if f"file:{path}" in views
+            }  # fmt: skip
+            if len(files) == 1:
+                next_views.append([tr(language, "page.impact.code"), f"file:{next(iter(files))}"])
+
+        history = evidence_history(f"impact:{i}", line.refs, facts, views, language, shared=shared)
+        if history:
+            next_views.append([tr(language, "page.history.link"), history])
+        row = {"area": ui(language).get(f"area.{line.area}", line.area),
+               "text": line.text, "refs": line.refs,
+               "shots": _shots(line, facts, events, language)}  # fmt: skip
+        if next_views:
+            row["next"] = next_views
+        rows.append(row)
+    return rows
 
 
 def _illustration(block, language: str = "en") -> str:
@@ -354,11 +474,29 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         }
 
     tests = test_runs(run_facts)
-    views.update({f"test:{t['id']}": _test(t, language) for t in tests})
+    all_checks = [f for f in facts.values() if f["kind"] in CHECKS]
+    views.update({f"test:{t['id']}": _test(t, language) for t in all_checks})
+    if all_checks:
+        evidence_history("run", list(facts), facts, views, language, general=True)
+        for t in all_checks:
+            views[f"test:{t['id']}"]["next"] = [[tr(language, "page.history.link"), "history:run"]]
 
     files = {c.path for c in changes}
     picture = drawing(spec.block, _opener(changes, facts, views, language)) if spec else None
     _own_runs(views)
+    parts = {k: v for k, v in views.items() if k.startswith(("part:", "code:"))}
+    shared = {
+        r
+        for v in parts.values()
+        for r in v.get("refs", [])
+        if sum(r in other.get("refs", []) for other in parts.values()) > 1
+    }
+    for key, view in parts.items():
+        if history := evidence_history(
+            key, view.get("refs", []), facts, views, language, shared=shared
+        ):
+            view["next"] = [n for n in view.get("next", []) if not n[1].startswith("test:")]
+            view["next"].append([tr(language, "page.history.link"), history])
     if picture:
         views["map"] = {
             "kind": "diagram",
@@ -397,15 +535,9 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
             "kind": "impact",
             "title": tr(language, "page.impact.title"),
             "takeaway": spec.impact[0].text,
-            "rows": [
-                {
-                    "area": ui(language).get(f"area.{m.area}", m.area),
-                    "text": m.text,
-                    "refs": m.refs,
-                    "shots": _shots(m, facts, events, language),
-                }  # fmt: skip
-                for m in spec.impact
-            ],
+            "rows": _impact_rows(
+                spec.impact, part_views(spec.block, picture), facts, views, events, language
+            ),  # fmt: skip
             "refs": sorted({r for m in spec.impact for r in m.refs}),
         }
 
@@ -434,7 +566,12 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
 
     passed = sum((t.get("data") or {}).get("status") == "passed" for t in tests)
     base["proof"] = (
-        tr(language, "page.proof", passed=passed, total=len(tests))
+        tr(
+            language,
+            "page.proof" if all(t["kind"] == "test_run" for t in tests) else "page.proof.checks",
+            passed=passed,
+            total=len(tests),
+        )
         if tests
         else tr(language, "page.proof.none")
     )
