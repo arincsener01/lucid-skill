@@ -23,7 +23,6 @@ from luseit.render.validate import Dropped, validate
 from luseit.runs.bus import Run
 from luseit.runs.segment import event_time
 from luseit.runs.watch import RunWatcher, collect
-from luseit.web.export import page_file
 from luseit.web.page import build as build_page
 from luseit.web.page import cost_line, evidence_history, row
 
@@ -237,9 +236,10 @@ def _block_holding(lines: list[tuple[str, str]], words: str) -> int | None:
     return found
 
 
-def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
-    """The page as one HTML file, what the validator dropped from the spec, and whether the
-    page fell back to the facts alone (no spec, or no valid narrative)."""
+def render(p: Picked, raw: dict | None) -> tuple[tuple[dict, dict], list[Dropped], bool]:
+    """The page and its diffs (`page_file` makes them one HTML file), what the validator
+    dropped from the spec, and whether the page fell back to the facts alone (no spec, or no
+    valid narrative)."""
     facts = facts_of(p).model_dump(mode="json")
     language = code((raw or {}).get("language"))
     checked = validate(raw or {}, facts, language)
@@ -252,7 +252,7 @@ def render(p: Picked, raw: dict | None) -> tuple[str, list[Dropped], bool]:
     dropped = checked.dropped + with_notes(
         out, spec.notes, page, {f["id"]: f for f in facts["facts"]}
     )
-    return page_file(page, out), dropped, checked.fallback
+    return (page, out), dropped, checked.fallback
 
 
 def file_name(run: Run) -> str:

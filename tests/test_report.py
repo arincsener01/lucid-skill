@@ -419,3 +419,41 @@ def test_the_page_says_what_the_report_itself_cost_once_it_is_a_run_of_its_own()
     assert cost_line((model, used), "tr") == "bu rapor: claude-opus-5-5 ile en az 0,38 $"
     assert cost_line(("new-model", Usage(input=1_250_000, usd=None)), "tr").endswith("1,2 M token")
     assert cost_line(None, "en") == ""
+
+
+# --- a run kept as data in .luseit/, for its PR's page --------------------------------------
+
+
+def test_a_repository_with_a_luseit_folder_keeps_the_run_and_page_draws_it(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".luseit").mkdir()
+    monkeypatch.chdir(tmp_path)
+    log = GOLDEN / "claude_bugfix" / "session.jsonl"
+    out = CliRunner().invoke(app, ["report", "--log", str(log), "--out", str(tmp_path / "a.html")])
+    assert out.exit_code == 0, out.output
+    [kept] = (tmp_path / ".luseit").glob("*.json")
+    assert sorted(json.loads(kept.read_text(encoding="utf-8"))) == ["diffs", "page"]
+    out = CliRunner().invoke(app, ["page", str(kept), "--out", str(tmp_path / "b.html")])
+    assert out.exit_code == 0, out.output
+    same = (tmp_path / "a.html").read_text(encoding="utf-8")
+    assert (tmp_path / "b.html").read_text(encoding="utf-8") == same
+
+
+def test_no_luseit_folder_keeps_nothing(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.chdir(tmp_path)
+    log = GOLDEN / "claude_bugfix" / "session.jsonl"
+    out = CliRunner().invoke(app, ["report", "--log", str(log), "--out", str(tmp_path / "a.html")])
+    assert out.exit_code == 0 and not (tmp_path / ".luseit").exists()
+
+
+def test_the_kept_run_has_no_screenshots_and_is_masked():
+    from luseit.web.export import run_file
+
+    shot = {"label": "after", "src": "data:image/png;base64,AAAA", "caption": "c"}
+    page = {"language": "en", "headline": "token=privateValue",
+            "views": {"impact": {"kind": "impact", "rows": [{"shots": [shot]}]}}}  # fmt: skip
+    kept = run_file(page, {})
+    assert "privateValue" not in json.dumps(kept) and "data:image" not in json.dumps(kept)
+    [row] = kept["page"]["views"]["impact"]["rows"]
+    assert row["shots"][0]["caption"].startswith("The picture")

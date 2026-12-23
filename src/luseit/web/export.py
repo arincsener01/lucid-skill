@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from luseit.i18n import tr
 from luseit.privacy import redact, redact_diff
 
 STATIC = Path(__file__).parent / "static"
@@ -21,9 +22,8 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
           "font-src data:; img-src data:")  # fmt: skip
 
 
-def page_file(page: dict, diffs: dict[str, dict], static: Path = STATIC) -> str:
-    page = redact(page)
-    diffs = redact(
+def masked(page: dict, diffs: dict[str, dict]) -> tuple[dict, dict]:
+    return redact(page), redact(
         {
             path: {**diff, "lines": list(redact_diff(path, diff["lines"]))}
             if "lines" in diff
@@ -31,6 +31,22 @@ def page_file(page: dict, diffs: dict[str, dict], static: Path = STATIC) -> str:
             for path, diff in diffs.items()
         }
     )
+
+
+def run_file(page: dict, diffs: dict[str, dict]) -> dict:
+    """The run as data to commit with the work (`.luseit/`), for a page drawn elsewhere (a PR's
+    Artifacts tab). Masked as the page is; no screenshots: their pixels cannot be masked."""
+    page, diffs = masked(page, diffs)
+    for view in page["views"].values():
+        for r in view.get("rows", []) if view.get("kind") == "impact" else []:
+            for shot in r.get("shots") or []:
+                if shot["src"]:
+                    shot["src"], shot["caption"] = "", tr(page["language"], "page.shot.local")
+    return {"page": page, "diffs": diffs}
+
+
+def page_file(page: dict, diffs: dict[str, dict], static: Path = STATIC) -> str:
+    page, diffs = masked(page, diffs)
     html = (static / "index.html").read_text(encoding="utf-8")
     script, style = SCRIPT.search(html), STYLE.search(html)
     if not (script and style):
