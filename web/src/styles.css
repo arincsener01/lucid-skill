@@ -33,7 +33,7 @@ h2{font:400 clamp(23px,5vw,36px)/1.15 "Instrument Serif",serif;margin:clamp(16px
 .code .note-toggle{display:block;border:0;background:none;cursor:pointer;text-indent:0;font:500 12px/1.9 Inter,system-ui,sans-serif;color:var(--soft);padding:0 0 0 calc(4.4ch + 12px);margin-bottom:4px}
 .code .note-toggle:hover{color:var(--ink)}
 .code .block-note{display:block;white-space:normal;text-indent:0;font:400 14px/1.6 Inter,system-ui,sans-serif;border:1px solid var(--ghost);border-left:2px solid var(--ink);border-radius:0 3px 3px 0;padding:10px 14px;margin:4px 0 10px calc(4.4ch + 12px)}
-.code .block-note .row{display:grid;grid-template-columns:86px 1fr;gap:12px;align-items:baseline;padding:3px 0}
+.code .block-note .row{display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:baseline;padding:3px 0}
 .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:14px 0 4px}
 .shots figure{margin:0}
 .shots .shot{display:block;width:100%;padding:0;border:1px solid var(--hair);border-radius:3px;margin:4px 0;background:none;cursor:zoom-in}

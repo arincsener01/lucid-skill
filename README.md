@@ -8,7 +8,7 @@ luseit is a skill for Claude Code and Codex. When a run ends, it turns the sessi
   <img src="docs/images/report-home.png" alt="A luseit report: the outcome as a headline, why and result rows, a decision box and a diagram of the parts that changed" width="640">
 </p>
 
-<sub>A sample report. Its words are in Turkish because the request was: the page speaks the language you wrote in.</sub>
+<sub>A sample report: a small database that no longer breaks when a write is cut off halfway.</sub>
 
 ## One page, every level
 
@@ -63,7 +63,7 @@ In Claude Code type `/luseit`, in Codex `$luseit`:
 |---|---|
 | `/luseit` | the work you just finished |
 | `add X, then report` | that work, in the same message |
-| `raporla` / "write up this run", as a message of its own | the message before it |
+| "write up this run", as a message of its own | the message before it |
 | `/luseit 2` | run number 2 of the session |
 | `/luseit the login work` | the run whose request matches; the agent asks if several do |
 
@@ -129,7 +129,7 @@ A line about a screen can show it before and after the run, from screenshots the
 
 ## Language
 
-The agent writes the page in the language of your request. luseit's own labels ("Why", "Result", "Not checked") come in English and Turkish. Other languages get English labels.
+The agent writes the page in the language of your request. luseit's own labels ("Why", "Result", "Not checked") follow it where luseit has a translation, and are in English otherwise.
 
 ## Release
 
