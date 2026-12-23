@@ -29,6 +29,10 @@ runs:
           --jq '.[] | select(.status != "removed") | .filename | select(test("^\\.luseit/[^/]+\\.json$"))')
         if [ ${#runs[@]} -eq 0 ]; then echo "No run in .luseit/ changed."; exit 0; fi
         gh extension install github/gh-pr-artifact
+        # Ubuntu 24.04 runners keep Chrome from its sandbox (AppArmor): let it have it, not run without.
+        if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+        fi
         out="$RUNNER_TEMP/luseit"
         mkdir -p "$out"
         for run in "${runs[@]}"; do
