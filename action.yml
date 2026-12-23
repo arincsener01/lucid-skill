@@ -1,0 +1,42 @@
+name: luseit report
+description: >-
+  Draw each run kept in .luseit/ that a pull request changes as a page that runs no script,
+  and publish it to the pull request's Artifacts tab.
+branding:
+  icon: file-text
+  color: gray-dark
+
+inputs:
+  token:
+    description: A token that may write to the pull request (pull-requests write).
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        LUSEIT: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ -z "$PR" ]; then echo "::error::luseit runs on pull_request events only"; exit 1; fi
+        # Only the runs this pull request adds or changes; one that left the branch is not drawn.
+        mapfile -t runs < <(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+          --jq '.[] | select(.status != "removed") | .filename | select(test("^\\.luseit/[^/]+\\.json$"))')
+        if [ ${#runs[@]} -eq 0 ]; then echo "No run in .luseit/ changed."; exit 0; fi
+        gh extension install github/gh-pr-artifact
+        # Ubuntu 24.04 runners keep Chrome from its sandbox (AppArmor): let it have it, not run without.
+        if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+        out="$RUNNER_TEMP/luseit"
+        mkdir -p "$out"
+        for run in "${runs[@]}"; do
+          name="luseit-$(basename "$run" .json)"
+          uv run --project "$LUSEIT" python -m luseit page "$run" --static --out "$out/$name.html"
+          gh pr-artifact publish "$PR" "$out/$name.html#$name"
+        done
