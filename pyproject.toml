@@ -3,6 +3,8 @@ name = "luseit"
 dynamic = ["version"]  # from the git tag (hatch-vcs)
 description = "A skill that turns a coding agent's finished run into one page a person can follow."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Arınç" }
 ]
@@ -28,7 +30,7 @@ version-file = "src/luseit/_version.py"  # the version and commit, for `luseit -
 
 [tool.hatch.build.targets.sdist]
 # Only what the package is built and tested from: local reports in luseit/ carry paths and names.
-only-include = ["src/luseit", "tests", "skills", "schemas", "README.md"]
+only-include = ["src/luseit", "tests", "skills", "schemas", "README.md", "LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/luseit"]  # static/ (the built page) ships with it
