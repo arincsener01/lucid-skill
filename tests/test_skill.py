@@ -14,6 +14,8 @@ def test_the_skill_has_the_frontmatter_agents_read_and_stays_short():
     fields = dict(line.split(": ", 1) for line in head[1].splitlines())
     assert fields["name"] == "luseit" == SKILL.parent.name
     assert 0 < len(fields["description"]) <= 1024  # the Agent Skills limit
+    # Plain YAML: ": " inside a value breaks strict parsers (`npx skills add` skips the skill)
+    assert all(": " not in v and not v.startswith(("'", '"')) for v in fields.values())
     assert len(text.splitlines()) < 500
 
 
