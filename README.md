@@ -1,51 +1,135 @@
 # luseit
 
-A skill and a script (luseit) that turn a finished coding-agent run into one HTML page a person can follow.
+**Your coding agent finished. Now see what it did, on one page anyone can read.**
 
-Plan: NAR-74 (LS-20).
+luseit is a skill for Claude Code and Codex. When a run ends, it turns the session into one HTML page: what was asked, what changed, how we know, and what needs your decision. The page starts with plain sentences and goes down, one click at a time, to the code lines and the test runs behind them.
+
+<p align="center">
+  <img src="docs/images/report-home.png" alt="A luseit report: the outcome as a headline, why and result rows, a decision box and a diagram of the parts that changed" width="640">
+</p>
+
+<sub>A sample report. Its words are in Turkish because the request was: the page speaks the language you wrote in.</sub>
+
+## One page, every level
+
+| Level | What you see |
+|---|---|
+| **The outcome** | One headline, why it was asked, the result, and what needs your decision. |
+| **The parts** | A diagram of the parts that changed and how they link. Click a box to open it. |
+| **Inside a part** | What it did before, what it does now, and how it works inside (a flow or a sequence). |
+| **The code** | The diff of each file, with a plain note under the blocks that matter. |
+| **The evidence** | The test and build runs that back each claim, in the order they ran. |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/report-part.png" alt="A part of the run: before and after in one sentence each, and a sequence diagram of how it works inside"></td>
+    <td width="50%"><img src="docs/images/report-code.png" alt="The diff of a file, with a note under a changed block: what changed, why, and its test run"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A part, and how it works inside</sub></td>
+    <td align="center"><sub>The code, with a note under a block</sub></td>
+  </tr>
+</table>
+
+**It can only say what the session shows.** A script reads the session log and git, and every sentence the agent writes must cite one of those facts, or the page drops it. Tests that were never run are listed as not checked, and anything the agent assumed without checking is listed too.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Session log<br>and git diff] --> B[luseit facts]
+    B --> C[The agent writes<br>the page's words]
+    C --> D[luseit report<br>checks every claim]
+    D --> E[One HTML page]
+    E --> F[Beside the agent]
+    E --> G[On the pull request]
+```
 
 ## Install
 
-The skill calls the script from PyPI (package `luseit`) through `uvx`, so it needs only [uv](https://docs.astral.sh/uv/):
+You need [uv](https://docs.astral.sh/uv/). Add the skill:
 
 ```
 npx skills add arincsener01/lucid-skill --skill luseit
 ```
 
-Then `/luseit` in Claude Code, `$luseit` in Codex.
+The skill fetches the `luseit` package from PyPI on its own (through `uvx`). Nothing is added to your shell profile or PATH.
 
-## Terminal browser
+## Use
 
-When [terminal-browser](https://github.com/zenbu-labs/terminal-browser) is installed
-and available on PATH, `report --open` attempts to open the saved HTML in a right
-split. If the command is unavailable or fails, the default browser opens the report.
-The same local HTML and keyboard navigation work in either browser. See the project's
-installation instructions for supported terminals and Windows/WSL requirements.
+In Claude Code type `/luseit`, in Codex `$luseit`:
 
-## Sharing a report
+| You type | The report is on |
+|---|---|
+| `/luseit` | the work you just finished |
+| `add X, then report` | that work, in the same message |
+| `raporla` / "write up this run", as a message of its own | the message before it |
+| `/luseit 2` | run number 2 of the session |
+| `/luseit the login work` | the run whose request matches; the agent asks if several do |
 
-Luseit masks common credentials, email addresses and home directory usernames
-in exported text. It hides diff lines for sensitive files such as `.env` and
-`.npmrc`. Review the HTML before sharing it. Screenshots retain their original
-pixels, and custom secrets can escape pattern matching. Keep the intermediate
-facts file local because it contains the session log path used to rebuild the report.
+The page is saved under `luseit/` in your project (git ignores that folder) and opens in your browser.
 
-`report --static` writes a copy that runs no script, for places that run none, such as a
-pull request's Artifacts tab: every view is drawn once by a local Chrome, Chromium or Edge,
-and links open them without JavaScript. Diagrams and marks are fixed at that width and theme.
+### From the terminal
 
-## The run on its pull request
+To have a `luseit` command in your own terminal, install it as a tool. uv puts it on your PATH:
 
-Create a `.luseit/` folder in the repository, and `report` also writes the run there as
-`.luseit/<run>.json`: masked like the page, without screenshots. Commit it with the work.
-`luseit page .luseit/<run>.json --static --out page.html` draws it again without the session
-log or git, for a pull request's Artifacts tab. The prompt stays in it: it is the page's title.
+```
+uv tool install luseit
+```
 
-## Screenshots
+| Command | What it does |
+|---|---|
+| `luseit runs` | lists the session's runs, numbered, with their requests |
+| `luseit facts --run 2 --out facts.json` | the facts of run 2, as the agent reads them |
+| `luseit report --run 2 --open` | a page of run 2's facts alone, without the agent's words |
+| `luseit page .luseit/<run>.json --out page.html` | draws a run kept in `.luseit/` again |
 
-A page can show how a screen looked before and after a run, from screenshots the agent took or images it read during the run. They are copied into the page, and a page is easy to pass on: check what is on them before you share it.
+Run them from the project folder: luseit finds that folder's newest Claude Code or Codex session. `--log` picks another session, and `--help` shows every option.
 
-To have a "before" picture, ask the agent to take a screenshot before it changes a screen, for example with a line in your `CLAUDE.md`. By the time you ask for the report the old screen is gone.
+## Beside the agent
+
+If [terminal-browser](https://github.com/zenbu-labs/terminal-browser) is installed, the page opens in a split right next to the agent. Read it, and ask the agent about anything on it while it still has the work in mind. Without it, the page opens in your default browser. Keyboard navigation works in both: `j`/`k` to move, Enter to open, `q` to go back.
+
+## On the pull request
+
+The same page can sit in the pull request's **Artifacts** tab, where reviewers decide.
+
+1. Create a `.luseit/` folder in your repository. From then on, every report also writes the run there as `.luseit/<run>.json`. The agent commits it with the work.
+2. Add this workflow:
+
+```yaml
+# .github/workflows/luseit.yml
+name: luseit
+on:
+  pull_request:
+    paths: [".luseit/**"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arincsener01/lucid-skill@main
+```
+
+On every push the action draws each run the pull request adds or changes, and publishes it under the same name, so each version stays tied to its commit. The Artifacts tab runs no JavaScript, so the action uses `--static`: Chrome draws every view once, and plain links open them.
+
+## Before and after screenshots
+
+A line about a screen can show it before and after the run, from screenshots the agent took or images it read. To have a "before" picture, ask the agent to take one before it changes the screen, for example with a line in your `CLAUDE.md`. By the time you ask for the report, the old screen is gone.
+
+## Privacy
+
+- The page masks common credentials, tokens, email addresses and the user name in home folder paths, and it hides the diff of sensitive files such as `.env` and `.npmrc`.
+- Screenshots keep their pixels, and a secret in an unusual format can escape the patterns. Look at a page before you share it.
+- The run file in `.luseit/` is masked the same way and has no screenshots. It keeps your request, because the request is the page's title.
+- Keep `facts.json` local: it holds the path of your session log.
+
+## Language
+
+The agent writes the page in the language of your request. luseit's own labels ("Why", "Result", "Not checked") come in English and Turkish. Other languages get English labels.
 
 ## Release
 
