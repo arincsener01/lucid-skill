@@ -26,6 +26,10 @@ fallback-version = "0.0.0"  # a copy without git history
 [tool.hatch.build.hooks.vcs]
 version-file = "src/luseit/_version.py"  # the version and commit, for `luseit --version`
 
+[tool.hatch.build.targets.sdist]
+# Only what the package is built and tested from: local reports in luseit/ carry paths and names.
+only-include = ["src/luseit", "tests", "skills", "schemas", "README.md"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/luseit"]  # static/ (the built page) ships with it
 
