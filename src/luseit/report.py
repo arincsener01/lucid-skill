@@ -17,6 +17,7 @@ from luseit.facts.models import FactsDoc
 from luseit.git.baseline import EMPTY_TREE, Baseline, GitError, edited_repo, git, repo_root
 from luseit.git.diff import NOT_A_REPO, FileChange, attribute, diff
 from luseit.i18n import code
+from luseit.models import ToolKind
 from luseit.narrate import facts_input, with_fact_flags
 from luseit.privacy import redact
 from luseit.render.validate import Dropped, validate
@@ -62,6 +63,10 @@ def pick_run(runs: list[Run], run_id: str | None = None) -> Run:
         if len(runs) < 2:
             raise LookupError("no run before this one")
         return runs[-2]
+    if run_id and run_id.isdigit():  # its number in `luseit runs`, from 1
+        if not 1 <= int(run_id) <= len(runs):
+            raise LookupError(f"no run {run_id}: the log has {len(runs)}")
+        return runs[int(run_id) - 1]
     if run_id:
         found = next((r for r in runs if r.run_id == run_id), None)
         if found is None:
@@ -82,6 +87,18 @@ def base_of(root: Path, run: Run, base: str | None) -> str:
         return git(root, "rev-parse", "--verify", f"{base}^{{commit}}").strip()
     at = run.started_at.isoformat()
     return git(root, "rev-list", "-1", f"--before={at}", "HEAD").strip() or EMPTY_TREE
+
+
+def run_list(log: Path) -> list[tuple[Run, int]]:
+    """The log's runs in order, each with how many files its edits touched."""
+    harness = "codex" if codex.is_rollout(log) else "claude_code"
+    runs, run_events = collect(RunWatcher(log.stem, log, harness))
+    edited = {
+        r.run_id: {p for e in run_events[r.run_id] if getattr(e, "kind", None) == ToolKind.EDIT
+                   for p in e.paths}
+        for r in runs
+    }  # fmt: skip
+    return [(r, len(edited[r.run_id])) for r in runs]
 
 
 def pick(log: Path, run_id: str | None = None, base: str | None = None,

@@ -22,6 +22,7 @@ If `uv` fails to open its cache (a sandbox, as in Codex, keeps it out of your ho
 1. **Pick the run.** The report is on the work of one user message.
    - The user typed `/luseit` alone, or asked for the report in the same message as the work ("add X, then report"): pass nothing; the script picks it.
    - The user asked for the report in a message of its own, in plain words ("raporla"): add `--run previous`, so the report is on the message before it.
+   - The user named a run (`/luseit 2`, `/luseit the login work`, "report the test fix"): run `LUSEIT runs`, which lists the session's runs numbered, with when each started, its prompt's first line and the files its edits touched. A number: add `--run <number>`. Words: pick the one run whose prompt they describe and add `--run <number>`; if none or more than one fits, show the user the candidates from the list and ask, never guess.
 2. **Read the facts.** Write the files to a temporary folder **outside the repository** (files inside it would show up as changes):
    ```
    LUSEIT facts [--run previous] --out <tmp>/facts.json
