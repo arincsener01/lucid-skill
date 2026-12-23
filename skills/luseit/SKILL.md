@@ -1,6 +1,6 @@
 ---
 name: luseit
-description: Turns the work you just finished into one HTML page that a person who does not read code can follow: what was asked, what changed, how we know, and what needs their decision. Use it when the user asks for a report, summary or page of the finished work ("raporla", "rapor ver", "ne yaptığını göster", "özetle sayfa olarak", "show me what you did", "write up this run") or types /luseit.
+description: Turns the work you just finished into one HTML page that a person who does not read code can follow (what was asked, what changed, how we know, and what needs their decision). Use it when the user asks for a report, summary or page of the finished work ("raporla", "rapor ver", "ne yaptığını göster", "özetle sayfa olarak", "show me what you did", "write up this run") or types /luseit.
 ---
 
 # luseit
