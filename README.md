@@ -1,8 +1,10 @@
 # luseit
 
-**Your coding agent finished. Now see what it did, on one page anyone can read.**
+**Understand what your coding agent did, as deep as you want to go.**
 
-luseit is a skill for Claude Code and Codex. When a run ends, it turns the session into one HTML page: what was asked, what changed, how we know, and what needs your decision. The page starts with plain sentences and goes down, one click at a time, to the code lines and the test runs behind them.
+luseit turns a finished Claude Code or Codex run into one page. It starts at the highest level, one sentence on what changed, and opens one click at a time down to the lowest: the changed lines and the test runs behind them. Someone who does not read code can stop after the first sentence. A reviewer can follow a box in the diagram down to the exact block that changed. It is the same page with the same facts at every level, so everyone reads the same story at the depth they need.
+
+The page goes where the work is judged: beside your agent the moment it finishes, and in the pull request's **Artifacts** tab, where reviewers decide.
 
 <p align="center">
   <img src="docs/images/report-home.png" alt="A luseit report: the outcome as a headline, why and result rows, a decision box and a diagram of the parts that changed" width="640">
@@ -10,28 +12,71 @@ luseit is a skill for Claude Code and Codex. When a run ends, it turns the sessi
 
 <sub>A sample report: a small database that no longer breaks when a write is cut off halfway.</sub>
 
-## One page, every level
+## Read as deep as you want
 
-| Level | What you see |
-|---|---|
-| **The outcome** | One headline, why it was asked, the result, and what needs your decision. |
-| **The parts** | A diagram of the parts that changed and how they link. Click a box to open it. |
-| **Inside a part** | What it did before, what it does now, and how it works inside (a flow or a sequence). |
-| **The code** | The diff of each file, with a plain note under the blocks that matter. |
-| **The evidence** | The test and build runs that back each claim, in the order they ran. |
+Each level answers one question and links to the level below it. Stop wherever you have your answer.
+
+| | Level | The question it answers | What you see |
+|---|---|---|---|
+| 1 | **Outcome** | What happened, and do I need to act? | A headline, why it was asked, the result, and what needs your decision. |
+| 2 | **Impact** | What changes for the people who use it? | One line per change, with before and after screenshots when there are any. |
+| 3 | **Parts** | Which parts changed, and how do they connect? | A diagram of the parts and their links. Click a box to open it. |
+| 4 | **Inside a part** | How does this part work now? | What it did before, what it does now, and its flow or sequence inside. |
+| 5 | **Code** | Which lines did it, and why? | The diff of each file, with a plain note under the blocks that matter. |
+| 6 | **Evidence** | How do we know it works? | The test and build runs in the order they ran, and what was never checked. |
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/report-part.png" alt="A part of the run: before and after in one sentence each, and a sequence diagram of how it works inside"></td>
-    <td width="50%"><img src="docs/images/report-code.png" alt="The diff of a file, with a note under a changed block: what changed, why, and its test run"></td>
+    <td width="50%"><img src="docs/images/report-part.png" alt="Level 4: a part of the run, before and after in one sentence each, and a sequence diagram of how it works inside"></td>
+    <td width="50%"><img src="docs/images/report-code.png" alt="Level 5: the diff of a file, with a note under a changed block: what changed, why, and its test run"></td>
   </tr>
   <tr>
-    <td align="center"><sub>A part, and how it works inside</sub></td>
-    <td align="center"><sub>The code, with a note under a block</sub></td>
+    <td align="center"><sub>Level 4: a part, and how it works inside</sub></td>
+    <td align="center"><sub>Level 5: the code, with a note under a block</sub></td>
   </tr>
 </table>
 
+Because the levels are linked, a sentence you doubt is a few clicks from the code and the runs behind it.
+
 **It can only say what the session shows.** A script reads the session log and git, and every sentence the agent writes must cite one of those facts, or the page drops it. Tests that were never run are listed as not checked, and anything the agent assumed without checking is listed too.
+
+## Where you read it
+
+### Beside your agent, the moment it finishes
+
+If [terminal-browser](https://github.com/zenbu-labs/terminal-browser) is installed, the page opens in a split right next to the agent. Read it, and ask the agent about anything on it while it still has the work in mind. Without it, the page opens in your default browser. Keyboard navigation works in both: `j`/`k` to move, Enter to open, `q` to go back.
+
+### In the pull request, where reviewers decide
+
+GitHub pull requests have an **Artifacts** tab, beside the conversation and the changed files. luseit publishes the report there, so a reviewer reads what the agent did, at any depth, without leaving the pull request or installing anything.
+
+- **Updated on every push.** Each push publishes a new version under the same name, tied to its commit. Earlier versions stay, so you can see how the work changed during review.
+- **The same page, every level.** The Artifacts tab runs no JavaScript, so luseit draws every view in advance (`report --static`). The links still open each level, and the browser's Back button returns.
+- **Masked before it is committed.** The published run is masked like the page, and screenshots stay out of it (see [Privacy](#privacy)).
+
+Set it up once per repository:
+
+1. Create a `.luseit/` folder. From then on, every report also writes the run there as `.luseit/<run>.json`, and the agent commits it with the work.
+2. Add this workflow:
+
+```yaml
+# .github/workflows/luseit.yml
+name: luseit
+on:
+  pull_request:
+    paths: [".luseit/**"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arincsener01/lucid-skill@main
+```
+
+On a pull request that adds or changes a run in `.luseit/`, the action draws it with Chrome and publishes it as `luseit-<run>`.
 
 ## How it works
 
@@ -85,36 +130,6 @@ uv tool install luseit
 | `luseit page .luseit/<run>.json --out page.html` | draws a run kept in `.luseit/` again |
 
 Run them from the project folder: luseit finds that folder's newest Claude Code or Codex session. `--log` picks another session, and `--help` shows every option.
-
-## Beside the agent
-
-If [terminal-browser](https://github.com/zenbu-labs/terminal-browser) is installed, the page opens in a split right next to the agent. Read it, and ask the agent about anything on it while it still has the work in mind. Without it, the page opens in your default browser. Keyboard navigation works in both: `j`/`k` to move, Enter to open, `q` to go back.
-
-## On the pull request
-
-The same page can sit in the pull request's **Artifacts** tab, where reviewers decide.
-
-1. Create a `.luseit/` folder in your repository. From then on, every report also writes the run there as `.luseit/<run>.json`. The agent commits it with the work.
-2. Add this workflow:
-
-```yaml
-# .github/workflows/luseit.yml
-name: luseit
-on:
-  pull_request:
-    paths: [".luseit/**"]
-permissions:
-  contents: read
-  pull-requests: write
-jobs:
-  report:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: arincsener01/lucid-skill@main
-```
-
-On every push the action draws each run the pull request adds or changes, and publishes it under the same name, so each version stays tied to its commit. The Artifacts tab runs no JavaScript, so the action uses `--static`: Chrome draws every view once, and plain links open them.
 
 ## Before and after screenshots
 
