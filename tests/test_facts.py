@@ -212,3 +212,22 @@ def test_node_test_runs_are_read_from_their_own_output(out, status, counts):
     [fact] = b.add(shell(1, 1, "npm test 2>&1 | tail -8", out=out))
     assert fact.data["status"] == status
     assert {k: fact.data[k] for k in ("passed", "failed") if k in fact.data} == counts
+
+
+@pytest.mark.parametrize(
+    "out, status, counts",
+    [
+        ("...\n----\nRan 10 tests in 1.211s\n\nOK", "passed", {"passed": 10}),
+        ("F\n----\nRan 10 tests in 1.1s\n\nFAILED (failures=1, errors=2, skipped=1)",
+         "failed", {"passed": 6, "failed": 3}),
+        ("Ran 1 test in 0.1s\n\nFAILED (failures=1)\nRan 2 tests in 0.1s\n\nOK (skipped=1)",
+         "passed", {"passed": 1}),
+        ("Ran 2 tests in 0.1s\n\nFAILED (unexpected successes=1)",
+         "failed", {"passed": 1, "failed": 1}),
+    ],
+)  # fmt: skip
+def test_unittest_runs_are_read_from_their_own_output(out, status, counts):
+    b = FactBuilder(make_run(), "claude_code", "/r")
+    [fact] = b.add(shell(1, 1, "python -m unittest 2>&1 | tail -8", out=out))
+    assert fact.data["status"] == status
+    assert {k: fact.data[k] for k in ("passed", "failed") if k in fact.data} == counts

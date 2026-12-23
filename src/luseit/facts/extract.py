@@ -38,6 +38,8 @@ COUNTS = re.compile(r"(\d+) (passed|failed)")
 # TAP), and "✖ failing tests:" above the failures, which a `| tail` may leave alone.
 NODE_COUNTS = re.compile(r"^[ℹ#] (pass|fail) (\d+)\s*$", re.MULTILINE)
 NODE_FAILED = re.compile(r"^✖ failing tests:", re.MULTILINE)
+# unittest: "Ran 10 tests in 1.2s", a blank line, then "OK" or "FAILED (failures=1, errors=2)"
+UNITTEST = re.compile(r"^Ran (\d+) tests? in .*\s+^(OK|FAILED)\b(.*)$", re.MULTILINE)
 # shortcut: Claude Code's wording for a call the permission system stopped; a Codex denial
 # is not recognised yet.
 DENIED = re.compile(r"requires approval|doesn't want to proceed|user-rejected", re.IGNORECASE)
@@ -194,6 +196,11 @@ class FactBuilder:
             counts = {m[2]: int(m[1]) for m in COUNTS.finditer(summaries[-1] if summaries else "")}
             for m in NODE_COUNTS.finditer(c.output_tail):  # the last of each wins
                 counts[m[1] + "ed"] = int(m[2])
+            for ran, verdict, rest in UNITTEST.findall(c.output_tail):  # the last wins here too
+                odd = {k: int(n) for k, n in re.findall(r"(\w+)=(\d+)", rest)}
+                counts = {"passed": max(0, int(ran) - sum(odd.values()))}
+                if verdict == "FAILED":
+                    counts["failed"] = odd.get("failures", 0) + odd.get("errors", 0) or 1
             if NODE_FAILED.search(c.output_tail):
                 # shortcut: at least one; the count may be cut off by a `| tail`
                 counts["failed"] = counts.get("failed") or 1
