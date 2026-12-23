@@ -431,7 +431,9 @@ def build(run: Run, harness: str, facts: dict, spec: RenderSpec | None, status: 
         "agent": run.agent_id,
         "harness": HARNESS.get(harness, harness),
         "run": row,
-        "duration": duration(run.started_at, run.ended_at, language),
+        # when it started: a run picked from `luseit runs` may not be the last one
+        "duration": f"{run.started_at.astimezone():%H:%M} · "
+        + duration(run.started_at, run.ended_at, language),
         "language": language,
         "ui": ui(language),
         "headline": short_title(run.prompt, language),

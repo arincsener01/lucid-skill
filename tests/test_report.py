@@ -105,6 +105,9 @@ def test_work_then_report_in_one_prompt_is_the_last_run():
     assert pick_run(runs).run_id == "a#2"
     assert pick_run(runs, "previous").run_id == "a#1"  # "raporla" alone: the agent says so
     assert pick_run(runs, "a#1").run_id == "a#1"
+    assert pick_run(runs, "1").run_id == "a#1"  # its number in `luseit runs`
+    with pytest.raises(LookupError):
+        pick_run(runs, "3")
     with pytest.raises(LookupError):
         pick_run(runs, "a#9")
     with pytest.raises(LookupError):
@@ -457,3 +460,11 @@ def test_the_kept_run_has_no_screenshots_and_is_masked():
     assert "privateValue" not in json.dumps(kept) and "data:image" not in json.dumps(kept)
     [row] = kept["page"]["views"]["impact"]["rows"]
     assert row["shots"][0]["caption"].startswith("The picture")
+
+
+def test_runs_lists_each_run_numbered_with_its_prompt():
+    log = GOLDEN / "claude_bugfix" / "session.jsonl"
+    out = CliRunner().invoke(app, ["runs", "--log", str(log)])
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    assert lines and lines[0].split()[0] == "1" and lines[0].endswith("files")

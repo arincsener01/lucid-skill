@@ -16,8 +16,9 @@ from luseit.git.baseline import repo_root
 from luseit.logs import environment_session, find_log
 from luseit.privacy import mask, redact
 from luseit.render.spec import RenderSpec
-from luseit.report import agent_input, facts_of, file_name, pick, render
+from luseit.report import agent_input, facts_of, file_name, pick, render, run_list
 from luseit.web.export import page_file, run_file, static_page
+from luseit.web.page import first_line
 
 HELP = "Turn a coding agent's finished run into one page a person can follow."
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=HELP)
@@ -39,7 +40,8 @@ RunId = Annotated[
     str | None,
     typer.Option(
         "--run",
-        help="Run id, or 'previous'. Default: the last run, or the one before a bare skill call.",
+        help="Run number (`luseit runs`), id, or 'previous'. "
+        "Default: the last run, or the one before a bare skill call.",
     ),
 ]
 Base = Annotated[
@@ -125,6 +127,16 @@ def report(
         typer.echo(str(saved))
     if open_:
         open_report(target.resolve())
+
+
+@app.command()
+def runs(log: Log = None, session: Session = None) -> None:
+    """The session's runs, numbered for `--run`: when each started, what was asked, files edited."""
+    lines = [
+        f"{n:>3}  {r.started_at.astimezone():%H:%M}  {first_line(r.prompt)[:70]:<70}  {files} files"
+        for n, (r, files) in enumerate(run_list(_log(log, session)), 1)
+    ]
+    _write_bytes(mask("\n".join(lines)) + "\n")  # files: what its edit calls touched
 
 
 @app.command("page")
